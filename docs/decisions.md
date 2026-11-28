@@ -70,7 +70,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-64 | **Revision:** SM-2 measured within each window (a sample near the event against an earlier one of the same window, held-out UCF-Crime ≥ 0.70); the pooled AUC still reported. **Amended before training:** only the event-only model is trained again, each seed's epoch chosen by UCF-Crime's validation within-window AUC; the served model is its best seed by that measure if its flat-line check is ≤ 0.60; v2 is measured for reference only | 2026-11-27 | Agreed (written before any of these numbers was computed; amended before training) |
 | D-65 | **Deviation** (Algorithm 4) and **revision** (SM-2's range): the forecaster trained to forecast: Fix 1 distance-weighted class error, Fix 2 ranking inside the window, versions A, B, C; eight measures; the epoch by UCF-Crime's within-window AUC among epochs passing the flat-line check (≤ 0.60); SM-2 `close` τ [8, 13) s | 2026-11-28 | Agreed (written before training); SM-3 pass, SM-2 fail (OMNI-X22) |
 | D-66 | **Revision** (how SM-2 is measured): held-out UCF-Crime's event windows shifted 8 s earlier, as training's (D-49's rule); A stays served, B for reference only; the unshifted 0.5736 kept beside | 2026-11-28 | Agreed (written before the run); SM-2 0.7851, pass (OMNI-X23) |
-| D-67 | **Revision** (the alert rule, UCF-Crime): warn when the score rises by `δ` over the same camera's mean of 20-5 s before, `δ` set on validation normal windows at a false-alarm share of 5% (2%, 10% beside); CCD keeps the level line; it wins only with more held-out crime windows warned at 5% | 2026-11-29 | Agreed (written before the run) |
+| D-67 | **Revision** (the alert rule, UCF-Crime): warn when the score rises by `δ` over the same camera's mean of 20-5 s before, `δ` set on validation normal windows at a false-alarm share of 5% (2%, 10% beside); CCD keeps the level line; it wins only with more held-out crime windows warned at 5% | 2026-11-29 | Agreed (written before the run); rise lost, level line stays (OMNI-X24) |
 
 ---
 
@@ -1848,3 +1848,9 @@ score just jumped.
   level line, both lines set on validation at 5%. The two rules' held-out false-alarm shares are reported beside it
   (they are set on validation, so neither is exactly 5% on held-out). If it wins, OMNI-911 raises UCF-Crime alerts
   with it, `services/pfm` keeping each camera's last 20 s of scores, `δ` from here; if not, the level line stays
+
+**Result (OMNI-X24, 2026-11-29):** the rise rule loses. At `F` = 5%, held-out UCF-Crime, the served run warns on 12
+of 206 crime windows by the rise and 25 by the level line (false alarms 0.037 and 0.047); fewer at 2% and 10%, on
+validation too, and for B. The rise's per-window AUC is 0.40 (held-out), below chance, in part because 70 of the 206
+crime windows are under 15 s and can never warn, against 22 of 300 normal ones (K-38). **The level line stays** the
+alert rule, at the served run's `θ_d`; nothing above changes.

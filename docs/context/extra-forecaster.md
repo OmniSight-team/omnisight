@@ -392,3 +392,19 @@ rule that asks whether this camera's score just jumped uses the skill the model 
 - On **validation only** (laptop CPU, the served run): `fit` and `report` run on the real data in about 5 s
   (UCF-Crime) and 1 s (CCD), and the lines give at most 5% of validation normal windows warned. Held-out was not
   touched; these numbers are not recorded
+- Run on Colab (Ahmad, commit `f2dae56`): **the rise rule loses.** Held-out UCF-Crime at `F` = 5%: rise 12 of 206
+  crime windows, level line 25 (false alarms 0.037, 0.047); fewer at every level, both splits, both runs. Rise
+  per-window AUC 0.3395 (validation), 0.4039 (held-out). Numbers in `results.md`
+- Counted from the window files (no model): crime windows under 15 s, which can never warn by the rise, are 52 of 114
+  (validation) and 70 of 206 (held-out), normal ones 8 of 240 and 22 of 300. Recorded as K-38
+- Recorded: `results.md` (the entry, a scoreboard row, the alert rule the product uses: the level line at the served
+  run's `θ_d`), D-67's result, K-38
+
+### Not verified
+
+- The rise on a live camera's continuous scores, where the 15 s limit does not bite (K-38)
+
+### Result
+
+The level line stays the alert rule (UCF-Crime `θ` 0.6281, CCD 0.0581, the served run's). OMNI-911 raises alerts with
+it. Next: OMNI-910 serves `pfm-v5a-s1-e14`.

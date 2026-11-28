@@ -28,6 +28,7 @@ are in `known-issues.md`; how the work went is in `context/`.
 | SM-3 | **mTTA ≥ 1.80 s** on CCD's held-out crash clips (D-2, rule D-23: half the held-out median pre-event footage, 3.60 s; Phase A's 15 s revised with CCD) | **2.74 s** with the served model (`pfm-v5a-s1-e14`, D-65): 242 of 243 clips warned, 11.1% of 450 normal clips falsely. Before: v2 2.91 s, v1 3.44 s (its scene control matched it, K-35) | **Pass** | 2026-11-28 | OMNI-X22 |
 | SM-2 | **Revised (D-65, measured by D-66):** an event is coming, within each window: held-out UCF-Crime within-window AUC ≥ 0.70 (seconds 8-13 s before the event against 20-30 s before it, same window), the event windows placed as training's (ending 8 s before the event, D-66); the other seven D-65 measures beside it (D-64: 0-10 s; D-63: pooled AUC; Phase A: the real event in the top 3 for ≥ 70% of positive windows) | **0.7851** with `pfm-v5a-s1-e14`, windows shifted (D-66; 30 s 0.807, 60 s 0.763, whose normal windows drift: flat-line 0.70). Unshifted (X22): 0.5736 (30 s 0.44, 60 s 0.70). Per-window AUC 0.512, 31 of 206 windows warned, 6.3% of normal | **Pass** (D-66; unshifted fail kept) | 2026-11-28 | OMNI-X22, OMNI-X23 |
 | Forecaster trained to forecast (D-65; Algorithm 4 revised, no Phase A target) | The served model chosen on validation by a rule written before training; Fix 1 and Fix 2 claimed only beyond the seed spread | `pfm-v5a-s1-e14` (A, seed 1): UCF-Crime within-window AUC 0.8172, flat-line 0.568 on validation. Fix 2: −0.049, not claimed; UCF-Crime alone: +0.010, not claimed | **Chosen** | 2026-11-28 | OMNI-X22 |
+| Alert rule (D-67; no Phase A target) | The rise rule warns on more held-out UCF-Crime crime windows than the level line at 5% false alarms (both set on validation) | Rise 12 / 206, level 25 / 206 (false alarms 0.037, 0.047); fewer at 2% and 10% too. Many crime windows are too short for the rise's 15 s (K-38) | **Not met**: the level line stays | 2026-11-29 | OMNI-X24 |
 | TC-5, first half | Sliding windows on held-out UCF-Crime (30 s, 60 s) and CCD: top-3 and lead time per clip | 1,273 windows, one row each (`results/omni906_windows.csv`): UCF-Crime top-3 48.6% / 45.0%, lead 18.5 / 27.5 s; CCD top-3 100%, lead 3.44 s | **Done** (produced per clip) | 2026-11-27 | OMNI-906 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
@@ -3008,3 +3009,44 @@ flat-line check 262 of 300 normal windows.
 - `Δt` is still not learned (12.36 s against 11.95 s for always the mean)
 
 **Not covered:** CCD (unchanged, SM-3 not touched); the other seeds; B is reference only and changes nothing.
+
+## OMNI-X24 · The rise rule against the level line (D-67) · 2026-11-29
+
+Colab, commit `f2dae56`, `scripts/pfm_rise.py` (`run`); `results/x24_rise.json` on Drive. Rise =
+`score(t) − mean(score, same window, [t − 20 s, t − 5 s))`, at least 10 s of baseline; `δ` (rise) and `θ` (level)
+each set on validation normal windows at a false-alarm share `F`. Held-out UCF-Crime: D-66's shifted event windows
+(206) and the 300 normal windows. Nothing trained or refit.
+
+**UCF-Crime, the served `pfm-v5a-s1-e14`** (crime windows warned; false alarms as the share of normal windows, and
+per hour):
+
+| Split | `F` | Rise `δ` | Rise: warned | Lead | False alarms | Level `θ` | Level: warned | Lead | False alarms |
+|---|---|---|---|---|---|---|---|---|---|
+| Validation | 2% | 0.8313 | 3 / 114 | 12.03 s | 0.017, 1.5/h | 0.9818 | 13 / 114 | 16.57 s | 0.017, 3.1/h |
+| Validation | 5% | 0.5790 | 7 / 114 | 22.32 s | 0.050, 6.9/h | 0.8731 | 16 / 114 | 20.16 s | 0.046, 8.0/h |
+| Validation | 10% | 0.3931 | 11 / 114 | 21.40 s | 0.096, 13.4/h | 0.6281 | 19 / 114 | 21.03 s | 0.096, 24.1/h |
+| Held-out | 2% | | 4 / 206 | 19.28 s | 0.017, 2.0/h | | 18 / 206 | 19.92 s | 0.017, 3.0/h |
+| **Held-out** | **5%** | | **12 / 206** | 19.37 s | 0.037, 4.0/h | | **25 / 206** | 24.27 s | 0.047, 7.3/h |
+| Held-out | 10% | | 20 / 206 | 17.78 s | 0.060, 8.2/h | | 31 / 206 | 23.13 s | 0.063, 11.5/h |
+
+Per length, held-out at 5%: rise 4 / 103 (30 s) and 8 / 103 (60 s), level 10 and 15. Per-window AUC of the rise:
+validation 0.3395, held-out 0.4039 (AP 0.3042, 0.3993); of the level: 0.5874, 0.5123.
+
+**B `pfm-v5b-s1-e14`, reference only, not chosen by the rule:** held-out at 5%, rise 11 / 206 against level
+26 / 206 (false alarms 0.043 both); rise per-window AUC 0.4143.
+
+**CCD, the level line** (served run): validation `θ` 0.3199 / 0.1445 / 0.0581 at 2 / 5 / 10%; held-out detection
+241, 242, 242 of 243, lead 2.38 / 2.57 / 2.74 s, false alarms 0.029 / 0.051 / 0.111 of 450 (31.2 / 52.0 / 112.3 per
+hour).
+
+- **The rise rule loses (D-67): at `F` = 5% it warns on 12 held-out crime windows, the level line on 25** (false
+  alarms 0.037 against 0.047). It warns on fewer crime windows at every level, on both splits, for both runs
+- **Why, in part (no model involved):** many crime windows are shortened (too little footage before the event), and
+  a window under 15 s can never warn by the rise: 52 of 114 validation and 70 of 206 held-out crime windows,
+  against 8 of 240 and 22 of 300 normal windows. Normal windows are full length and get more chances to jump, so the
+  rise's per-window AUC is below 0.5. A live camera always has the 20 s of history; these clips do not (K-38)
+- **The alert rule the product uses stays the level line:** a second warns when `1 − p(Normal) ≥ θ_d`, with the
+  served run's `θ_d` (`run.json`, the 10% rule on validation, D-65): UCF-Crime 0.6281, CCD 0.0581 (K-37)
+
+**Not covered:** the rise on a live camera's continuous scores (K-38); other baseline spans or minimum histories
+(D-67 fixed one before the run).

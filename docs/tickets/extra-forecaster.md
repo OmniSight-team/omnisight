@@ -228,7 +228,7 @@ scores. Nothing is trained; only the alarm rule and the measures change. **[SM-2
     held-out crime windows at the same `F`. Said openly: this rule was thought of after seeing X23's result
 - [x] **Code:** the rise per second and `δ` from the false-alarm share, tested on hand-made windows (a flat window
       never warns; a jump of more than `δ` warns at the jump; too little history never warns)
-- [ ] **Measures, at each `F` (2%, 5%, 10%), validation and held-out, UCF-Crime overall and per window length:**
+- [x] **Measures, at each `F` (2%, 5%, 10%), validation and held-out, UCF-Crime overall and per window length:**
   1. **Detection rate:** the share of crime windows warned before the event
   2. **Lead time (mTTA):** the mean seconds before the event of each crime window's first warning
   3. **False alarms:** the share of normal windows warned, and alarms per hour of normal footage
@@ -237,8 +237,8 @@ scores. Nothing is trained; only the alarm rule and the measures change. **[SM-2
   5. **AP of the rise**
   6. The level line's detection rate at the same `F`, beside it
   - CCD at the three levels with the level line: detection, lead time, false alarms
-- [ ] **Run** on Colab (the existing vectors, no encoding, no training): validation for `δ`, then held-out once
-- [ ] **Record the same day:** `results.md` (this ticket's section; the alert rule the product uses), `decisions.md`
-- [ ] **If the rise rule wins:** OMNI-911 raises UCF-Crime alerts with it. `services/pfm` keeps each camera's last
+- [x] **Run** on Colab (the existing vectors, no encoding, no training): validation for `δ`, then held-out once
+- [x] **Record the same day:** `results.md` (this ticket's section; the alert rule the product uses), `decisions.md`
+- [x] **If the rise rule wins:** OMNI-911 raises UCF-Crime alerts with it. `services/pfm` keeps each camera's last
       20 s of scores to compute the baseline; `δ` comes from this ticket. If it does not win, the level line stays
       and the result is recorded
