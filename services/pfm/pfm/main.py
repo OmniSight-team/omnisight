@@ -1,20 +1,28 @@
-"""The PFM service. In slice 9 it runs the rule detector (OMNI-908); slice 10 adds the model.
+"""The PFM service: the rule detector (OMNI-908) and the served forecaster (OMNI-910).
 
 No host port (like ingestion): nothing outside the Docker network reaches it.
+
+The forecaster is loaded **once**, when the module is imported (`pfm.forecaster`). Without a checkpoint the service
+still runs the rules, `/health` says why the model is not loaded, and `/predict` answers 503.
 """
 
 import logging
 import threading
 from contextlib import asynccontextmanager
+from dataclasses import asdict
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from qdrant_client import QdrantClient
 from sqlalchemy import create_engine
 
 from pfm.detector import Detector
+from pfm.forecaster import Forecaster, NoClipVector, NoModelForDomain
 from pfm.settings import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger(__name__)
 
 engine = create_engine(settings.database_url, pool_pre_ping=True)
 detector = Detector(
@@ -25,6 +33,17 @@ detector = Detector(
     max_history_s=settings.rules_max_history_s,
     tz=ZoneInfo(settings.rules_timezone),
 )
+
+forecaster: Forecaster | None = None
+model_reason: str | None = None
+try:
+    forecaster = Forecaster.load(Path(settings.pfm_model_dir))
+    log.info("forecaster %s loaded, θ %s", forecaster.run_id, forecaster.thresholds)
+except FileNotFoundError as exc:
+    model_reason = f"no checkpoint ({exc}): rules only"
+    log.warning(model_reason)
+
+qdrant = QdrantClient(host=settings.qdrant_host, port=settings.qdrant_port, timeout=settings.qdrant_timeout_s)
 
 
 @asynccontextmanager
@@ -44,6 +63,11 @@ app = FastAPI(title="omnisight-pfm", lifespan=lifespan)
 
 @app.get("/health")
 def health() -> dict:
+    model = (
+        {"loaded": False, "reason": model_reason}
+        if forecaster is None
+        else {"loaded": True, "model_run_id": forecaster.run_id, "thresholds": forecaster.thresholds}
+    )
     return {
         "status": "ok" if detector.last_error is None else "degraded",
         "rules": {
@@ -53,6 +77,18 @@ def health() -> dict:
             "alerts_raised": detector.raised,
             "error": detector.last_error,
         },
-        # Slice 10 (OMNI-910) loads the trained PFM here.
-        "model": {"loaded": False, "reason": "no checkpoint yet: rules only"},
+        "model": model,
     }
+
+
+@app.get("/predict/{segment_id}")
+def predict(segment_id: int) -> dict:
+    """The forecast at a stored segment (OMNI-910): `{event_coming, score, theta, domain, model_run_id}`."""
+    if forecaster is None:
+        raise HTTPException(503, model_reason)
+    try:
+        return asdict(forecaster.forecast(qdrant, settings.clip_collection, segment_id))
+    except NoClipVector:
+        raise HTTPException(404, f"segment {segment_id} has no clip vector") from None
+    except NoModelForDomain as exc:
+        raise HTTPException(422, f"no model for the footage's domain {exc.args[0]!r}") from None

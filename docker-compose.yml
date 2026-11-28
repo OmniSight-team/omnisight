@@ -94,11 +94,17 @@ services:
       - .env
     environment:
       POSTGRES_HOST: postgres
+      # OMNI-910: the forecaster reads its windows from the clip vectors.
+      QDRANT_HOST: qdrant
     volumes:
       - ./services/common:/workspace/services/common
       - ./services/pfm:/workspace/services/pfm
+      # OMNI-910: the served forecaster (`scripts/pfm_runs.py download`), read once at start.
+      - ./models/trained:/models/trained:ro
     depends_on:
       postgres:
+        condition: service_healthy
+      qdrant:
         condition: service_healthy
 
   # OMNI-311: the durable queue between ingestion (publishes a gated frame) and

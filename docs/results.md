@@ -29,6 +29,7 @@ are in `known-issues.md`; how the work went is in `context/`.
 | SM-2 | **Revised (D-65, measured by D-66):** an event is coming, within each window: held-out UCF-Crime within-window AUC ≥ 0.70 (seconds 8-13 s before the event against 20-30 s before it, same window), the event windows placed as training's (ending 8 s before the event, D-66); the other seven D-65 measures beside it (D-64: 0-10 s; D-63: pooled AUC; Phase A: the real event in the top 3 for ≥ 70% of positive windows) | **0.7851** with `pfm-v5a-s1-e14`, windows shifted (D-66; 30 s 0.807, 60 s 0.763, whose normal windows drift: flat-line 0.70). Unshifted (X22): 0.5736 (30 s 0.44, 60 s 0.70). Per-window AUC 0.512, 31 of 206 windows warned, 6.3% of normal | **Pass** (D-66; unshifted fail kept) | 2026-11-28 | OMNI-X22, OMNI-X23 |
 | Forecaster trained to forecast (D-65; Algorithm 4 revised, no Phase A target) | The served model chosen on validation by a rule written before training; Fix 1 and Fix 2 claimed only beyond the seed spread | `pfm-v5a-s1-e14` (A, seed 1): UCF-Crime within-window AUC 0.8172, flat-line 0.568 on validation. Fix 2: −0.049, not claimed; UCF-Crime alone: +0.010, not claimed | **Chosen** | 2026-11-28 | OMNI-X22 |
 | Alert rule (D-67; no Phase A target) | The rise rule warns on more held-out UCF-Crime crime windows than the level line at 5% false alarms (both set on validation) | Rise 12 / 206, level 25 / 206 (false alarms 0.037, 0.047); fewer at 2% and 10% too. Many crime windows are too short for the rise's 15 s (K-38) | **Not met**: the level line stays | 2026-11-29 | OMNI-X24 |
+| NFR-3 | A forecast in under 2 s on this laptop's CPU | `GET /predict` on the running `pfm` service, the served `pfm-v5a-s1-e14`, all 1,198 segments with a clip vector (10 surveillance videos): **p50 66 ms, p95 226 ms, max 722 ms** (preliminary: one machine, one run, no traffic footage) | **Pass** | 2026-11-28 | OMNI-910 |
 | TC-5, first half | Sliding windows on held-out UCF-Crime (30 s, 60 s) and CCD: top-3 and lead time per clip | 1,273 windows, one row each (`results/omni906_windows.csv`): UCF-Crime top-3 48.6% / 45.0%, lead 18.5 / 27.5 s; CCD top-3 100%, lead 3.44 s | **Done** (produced per clip) | 2026-11-27 | OMNI-906 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
@@ -3050,3 +3051,24 @@ hour).
 
 **Not covered:** the rise on a live camera's continuous scores (K-38); other baseline spans or minimum histories
 (D-67 fixed one before the run).
+
+## OMNI-910 · NFR-3: time per forecast, the served forecaster · 2026-11-28
+
+This laptop (i7-1165G7, Docker Desktop, the whole stack up), `scripts/measure_pfm_predict.py`: every segment with a
+clip vector asked once over HTTP inside the `pfm` container (the service has no host port), in footage and time
+order. The time is the whole request: the window read from Qdrant (D-68), the model on the CPU, the answer. Model
+`pfm-v5a-s1-e14`, loaded once at start, `θ` UCF-Crime 0.6281, CCD 0.0581.
+
+| Footage | Segments | Answered | p50 | p95 | Max | First request |
+|---|---|---|---|---|---|---|
+| 9 VIRAT videos and 1 upload (surveillance) | 1,198 | 1,198 | 66 ms | 226 ms | 722 ms | 129 ms |
+
+- **NFR-3 passes: max 722 ms, under 2 s.** The model alone takes about 2 ms (p50, max about 20 ms; laptop, real
+  validation windows); the rest is the Qdrant read and HTTP
+- The service's score equals training's (`train_pfm.predict`) to 3e-7 on 212 real validation samples of 6 videos
+  (UCF-Crime and CCD), so serving reads the model as it was trained and measured
+- Seen, not a measure: none of the 1,198 VIRAT forecasts says "event coming" (score median 0.053 against `θ` 0.6281);
+  635 had the full 30 points, the median 30
+
+**Not covered:** traffic footage (no CCD clip in the stack yet: OMNI-911 adds one); a camera's live frames (they get
+clip vectors on a GPU machine, OMNI-X04); load from several callers at once.

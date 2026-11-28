@@ -71,6 +71,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-65 | **Deviation** (Algorithm 4) and **revision** (SM-2's range): the forecaster trained to forecast: Fix 1 distance-weighted class error, Fix 2 ranking inside the window, versions A, B, C; eight measures; the epoch by UCF-Crime's within-window AUC among epochs passing the flat-line check (≤ 0.60); SM-2 `close` τ [8, 13) s | 2026-11-28 | Agreed (written before training); SM-3 pass, SM-2 fail (OMNI-X22) |
 | D-66 | **Revision** (how SM-2 is measured): held-out UCF-Crime's event windows shifted 8 s earlier, as training's (D-49's rule); A stays served, B for reference only; the unshifted 0.5736 kept beside | 2026-11-28 | Agreed (written before the run); SM-2 0.7851, pass (OMNI-X23) |
 | D-67 | **Revision** (the alert rule, UCF-Crime): warn when the score rises by `δ` over the same camera's mean of 20-5 s before, `δ` set on validation normal windows at a false-alarm share of 5% (2%, 10% beside); CCD keeps the level line; it wins only with more held-out crime windows warned at 5% | 2026-11-29 | Agreed (written before the run); rise lost, level line stays (OMNI-X24) |
+| D-68 | How the served forecaster reads a window from stored footage: grid points back from the segment's time (UCF-Crime 1 s, the last 30 s; CCD 0.5 s, the last 5 s), each the latest kept frame's clip vector in the step before it, stopping at a gap or the footage's start; the answer is `event_coming`, `score`, `θ_d`, the domain word, no event type and no time | 2026-11-28 | Agreed (OMNI-910) |
 
 ---
 
@@ -1854,3 +1855,28 @@ of 206 crime windows by the rise and 25 by the level line (false alarms 0.037 an
 validation too, and for B. The rise's per-window AUC is 0.40 (held-out), below chance, in part because 70 of the 206
 crime windows are under 15 s and can never warn, against 22 of 300 normal ones (K-38). **The level line stays** the
 alert rule, at the served run's `θ_d`; nothing above changes.
+
+## D-68 · How the served forecaster reads a window from stored footage · 2026-11-28
+
+**Why:** training read clip vectors on a fixed grid (D-54: UCF-Crime every 1 s, CCD every 0.5 s), each sample from
+its window's start to `t` (D-55). Stored footage has a clip vector per **kept frame** (Algorithm 2), at the gate's
+uneven times, and a live camera has no window start. OMNI-910's ticket asks for "the same time grid as training".
+
+**Decision** (`services/pfm/pfm/forecaster.py`):
+- **The grid** is built back from the segment's time `t`: `t, t − step, ...`. Each grid point `g` takes the latest
+  kept frame in `(g − step, g]`, the frame whose 1 s clip ends nearest before `g`, never one after it. The window
+  stops at the first grid point with no frame (a gap in the footage) or at the footage's start, as a shortened
+  training window starts at the video's start
+- **The length:** UCF-Crime the last **30 s** (30 points), CCD the last **5 s** (10 points, the most a CCD sample
+  has). For UCF-Crime 30 s and not 60 s: on held-out (X23), the 30 s normal windows stay flat (flat-line 0.34) while
+  the 60 s ones drift up with time (0.70, over D-65's 0.60), so a 60 s window would read time as a coming event
+- **The answer:** `score = 1 − p(Normal)` from the domain's head; `event_coming = score ≥ θ_d`, with the served
+  run's validation `θ_d` from its `run.json` (D-65; UCF-Crime 0.6281, CCD 0.0581; K-37). The domain shown is
+  `crime` (surveillance footage) or `crash` (traffic); sports has no model (422). **No event type** (the model answers
+  event or Normal, D-62) and **no time until the event** (`Δt` is not learned, `results.md` X22)
+- The model's code moved from `scripts/pfm_model.py` to `services/pfm/pfm/model.py` (the script re-exports it), so
+  training and serving share one copy
+
+**Not changed:** the model, its thresholds and the alert rule (the level line, D-67). Where the kept frames sit on
+the grid exactly, the window is training's: on real validation samples the service's score equals
+`train_pfm.predict`'s to 3e-7 (OMNI-910).

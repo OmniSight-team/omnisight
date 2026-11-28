@@ -25,6 +25,9 @@ class Settings(CommonSettings):
     # The time zone of the cameras' watched hours.
     rules_timezone: str = "Asia/Jerusalem"
 
+    # The served forecaster (OMNI-910): `scripts/pfm_runs.py download` puts the chosen run here.
+    pfm_model_dir: str = "/models/trained/pfm"
+
     @property
     def database_url(self) -> str:
         return (
