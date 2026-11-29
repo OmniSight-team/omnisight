@@ -336,3 +336,46 @@ def test_a_video_regated_with_other_parameters_is_refused(stack):
     video = Video(gate_stride_s=0.5, gate_grid_size=8, gate_cell_threshold=30.0, gate_min_active_cells=3)
     problem = colab_vectors.usable(ready, colab_vectors.video_settings(video, SETTINGS))
     assert problem and "motion_cell_threshold" in problem
+
+
+# --- OMNI-911: the dataset clip it is ---------------------------------------------------------
+
+
+@pytest.fixture
+def ccd_clip():
+    from app.models import DatasetManifest
+    from omnisight_common.datasets import AnnotationSource
+
+    with SessionLocal() as db:
+        row = DatasetManifest(dataset="ccd", clip_key=f"{NAME_PREFIX}Crash-1500/1", domain="traffic",
+                              annotation_source=AnnotationSource.CCD_BINLABELS, video_relpath="x.mp4", split="held_out")
+        db.add(row)
+        db.commit()
+        row_id = row.id
+    yield f"ccd/{NAME_PREFIX}Crash-1500/1", row_id
+    with SessionLocal() as db:
+        db.query(DatasetManifest).filter_by(id=row_id).delete()
+        db.commit()
+
+
+def test_with_its_clip_a_video_is_linked_before_extraction_and_its_vectors_carry_the_clips_domain(
+        stack, qdrant, cpu_jobs, ccd_clip):
+    from app.models import DatasetManifest
+
+    clip, row_id = ccd_clip
+    result = colab_vectors.add_ready(_write_ready(stack / "ready", CONTENT, name=f"{NAME_PREFIX}clip.mp4"), clip)
+
+    assert result["result"] == "added" and result["clip_vectors"] == 4
+    with SessionLocal() as db:
+        assert db.get(DatasetManifest, row_id).video_id == result["video_id"]
+    points = qdrant.retrieve(settings.clip_collection, sorted(_admitted_ids(result["video_id"])))
+    assert {(p.payload["domain"], p.payload["dataset"]) for p in points} == {("traffic", "ccd")}
+
+
+def test_a_clip_that_is_not_in_the_manifest_or_a_video_extracted_without_it_is_refused(stack, qdrant, cpu_jobs, ccd_clip):
+    clip, _ = ccd_clip
+    folder = _write_ready(stack / "ready", CONTENT, name=f"{NAME_PREFIX}clip.mp4")
+    assert colab_vectors.add_ready(folder, "ccd/no-such-clip")["result"] == "refused"
+    colab_vectors.add_ready(folder)  # extracted (the refusal above stored the video, not extracted)
+    late = colab_vectors.add_ready(folder, clip)
+    assert late["result"] == "refused" and "already extracted" in late["problem"]

@@ -56,7 +56,7 @@ from sqlalchemy.orm import Session
 from app.db import SessionLocal
 from app.embed_jobs import jobs_for_segments, publish_jobs
 from app.ingestion_client import IngestionUnavailableError, extraction_settings
-from app.models import Segment, Video
+from app.models import DatasetManifest, Segment, Video
 from app.settings import settings
 
 logger = logging.getLogger("app.colab_vectors")
@@ -364,9 +364,26 @@ def counts(db: Session, client: QdrantClient, video_id: int) -> dict:
     }
 
 
-def add_ready(folder: Path) -> dict:
+def link_clip(db: Session, video_id: int, clip: str) -> str | None:
+    """OMNI-911: the video is dataset clip `clip` (`{dataset}/{clip_key}`): its `dataset_manifest` row gets the
+    video, so its frames' payloads carry the clip's domain and dataset (a CCD clip is traffic, not the default
+    surveillance). None when linked; else the problem."""
+    dataset, _, key = clip.partition("/")
+    row = db.query(DatasetManifest).filter_by(dataset=dataset, clip_key=key).one_or_none()
+    if row is None:
+        return f"no clip {clip!r} in dataset_manifest"
+    if row.video_id not in (None, video_id):
+        return f"clip {clip!r} is already video {row.video_id}"
+    row.video_id = video_id
+    db.commit()
+    return None
+
+
+def add_ready(folder: Path, clip: str | None = None) -> dict:
     """Add one ready folder (copied into this container): store and extract the video with
-    its vectors, or import them into the video that already holds the same file."""
+    its vectors, or import them into the video that already holds the same file. With `clip`
+    (`{dataset}/{clip_key}`), the video is linked to that dataset clip before it is extracted
+    (`link_clip`); a video already extracted is not linked (its payloads are written)."""
     # Here, not at the top: app.videos imports app.extraction, which imports this module.
     from app.extraction import claim_extraction, run_extraction
     from app.videos import store_video
@@ -386,6 +403,14 @@ def add_ready(folder: Path) -> dict:
             action = "existing"
         video_id = video.id
         extracted = db.query(Segment.id).filter_by(video_id=video_id).first() is not None
+        if clip is not None:
+            linked = db.query(DatasetManifest.id).filter_by(video_id=video_id).first() is not None
+            if extracted and not linked:
+                return {"result": "refused", "video_id": video_id,
+                        "problem": f"already extracted without its clip: delete the video, then add it with --clip"}
+            problem = link_clip(db, video_id, clip)
+            if problem is not None:
+                return {"result": "refused", "video_id": video_id, "problem": problem}
 
     if not extracted:
         with SessionLocal() as db:

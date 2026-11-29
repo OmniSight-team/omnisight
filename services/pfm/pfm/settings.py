@@ -27,6 +27,8 @@ class Settings(CommonSettings):
 
     # The served forecaster (OMNI-910): `scripts/pfm_runs.py download` puts the chosen run here.
     pfm_model_dir: str = "/models/trained/pfm"
+    # The model's scorer (OMNI-911, D-69): how often it looks for new clip vectors.
+    scorer_interval_s: float = 5.0
 
     @property
     def database_url(self) -> str:

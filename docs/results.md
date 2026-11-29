@@ -30,6 +30,7 @@ are in `known-issues.md`; how the work went is in `context/`.
 | Forecaster trained to forecast (D-65; Algorithm 4 revised, no Phase A target) | The served model chosen on validation by a rule written before training; Fix 1 and Fix 2 claimed only beyond the seed spread | `pfm-v5a-s1-e14` (A, seed 1): UCF-Crime within-window AUC 0.8172, flat-line 0.568 on validation. Fix 2: −0.049, not claimed; UCF-Crime alone: +0.010, not claimed | **Chosen** | 2026-11-28 | OMNI-X22 |
 | Alert rule (D-67; no Phase A target) | The rise rule warns on more held-out UCF-Crime crime windows than the level line at 5% false alarms (both set on validation) | Rise 12 / 206, level 25 / 206 (false alarms 0.037, 0.047); fewer at 2% and 10% too. Many crime windows are too short for the rise's 15 s (K-38) | **Not met**: the level line stays | 2026-11-29 | OMNI-X24 |
 | NFR-3 | A forecast in under 2 s on this laptop's CPU | `GET /predict` on the running `pfm` service, the served `pfm-v5a-s1-e14`, all 1,198 segments with a clip vector (10 surveillance videos): **p50 66 ms, p95 226 ms, max 722 ms** (preliminary: one machine, one run, no traffic footage) | **Pass** | 2026-11-28 | OMNI-910 |
+| Model alerts (OMNI-911, D-69; FR-5) | On held-out clips added to the product, the model raises "event coming" with the right domain before the event | CCD `Crash-1500/000284`: crash alert at 1.5 s, crash at 4.6 s (3.1 s before). UCF-Crime `Shoplifting027`: crime alerts at 15.6 s and 18.7 s, event at 36 s; none after it. Two clips, preliminary | **Pass** (two alerts for one lead-up: K-39) | 2026-11-29 | OMNI-911 |
 | TC-5, first half | Sliding windows on held-out UCF-Crime (30 s, 60 s) and CCD: top-3 and lead time per clip | 1,273 windows, one row each (`results/omni906_windows.csv`): UCF-Crime top-3 48.6% / 45.0%, lead 18.5 / 27.5 s; CCD top-3 100%, lead 3.44 s | **Done** (produced per clip) | 2026-11-27 | OMNI-906 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
@@ -3072,3 +3073,29 @@ order. The time is the whole request: the window read from Qdrant (D-68), the mo
 
 **Not covered:** traffic footage (no CCD clip in the stack yet: OMNI-911 adds one); a camera's live frames (they get
 clip vectors on a GPU machine, OMNI-X04); load from several callers at once.
+
+## OMNI-911 · The model raises the alerts: two held-out clips · 2026-11-29
+
+The running stack on this laptop, the scorer of D-69 in `pfm` (`pfm-v5a-s1-e14`, `θ` CCD 0.0581, UCF-Crime 0.6281).
+Two **held-out** clips, chosen beforehand on the grid vectors as ones the served run warns on before the event (a
+proof that the product path works, not a measure of how often it does). Encoded on Colab (`encode_upload_gpu.ipynb`,
+the product's gate and both encoders) and added with `scripts/add_from_drive.py --clip`, so their vectors carry the
+clip's domain. Vectors per kept frame, not on the grid: the scorer builds D-68's window.
+
+| Clip | Video | Kept frames | Event starts | Alert(s) | Severity | Score at the alert |
+|---|---|---|---|---|---|---|
+| CCD `Crash-1500/000284` (traffic) | 3246 | 40 | 4.6 s | "Event coming: crash" at **1.5 s** | high | 0.148 |
+| UCF-Crime `Shoplifting027_x264.mp4` (surveillance) | 3247 | 977 | 36.0 s | "Event coming: crime" at **15.6 s** and **18.7 s** | medium, medium | 0.637, 0.803 |
+
+- **Both warn before the event, with the right domain:** the crash 3.1 s before it; the shoplifting 20.4 s before it
+- **The timelines:** the crash clip scores 0.011 to 1.4 s, 0.148 at 1.5 s, above 0.97 from 2.0 s to the end. The
+  shoplifting clip stays under 0.40 to 14 s, crosses `θ` on 3 frames at 15 s, dips under it at 16-17 s (0.52, 0.58),
+  then warns on every frame from 18 s to 32 s (0.81-0.95), and falls at 33 s (0.26), under 0.30 through the event
+  and to the end (62 s). Nothing warns after the event
+- **Two alerts for one lead-up:** the 16-17 s dip ends the first run (D-69's rule), so the same lead-up gives two
+  alerts 3 s apart (K-39)
+- Gate on Colab, an L4: 0.87 and 0.84 s per kept frame (the shop keeps 977 of 1,873 frames: people move all the time)
+
+**Not covered:** how often clips like these warn (the held-out measures are X22-X24); normal clips through this path
+(the 10 surveillance videos already in raised none); live cameras (no clip vectors on the laptop, OMNI-X04);
+screenshots (no Alerts page before OMNI-909).

@@ -72,6 +72,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-66 | **Revision** (how SM-2 is measured): held-out UCF-Crime's event windows shifted 8 s earlier, as training's (D-49's rule); A stays served, B for reference only; the unshifted 0.5736 kept beside | 2026-11-28 | Agreed (written before the run); SM-2 0.7851, pass (OMNI-X23) |
 | D-67 | **Revision** (the alert rule, UCF-Crime): warn when the score rises by `δ` over the same camera's mean of 20-5 s before, `δ` set on validation normal windows at a false-alarm share of 5% (2%, 10% beside); CCD keeps the level line; it wins only with more held-out crime windows warned at 5% | 2026-11-29 | Agreed (written before the run); rise lost, level line stays (OMNI-X24) |
 | D-68 | How the served forecaster reads a window from stored footage: grid points back from the segment's time (UCF-Crime 1 s, the last 30 s; CCD 0.5 s, the last 5 s), each the latest kept frame's clip vector in the step before it, stopping at a gap or the footage's start; the answer is `event_coming`, `score`, `θ_d`, the domain word, no event type and no time | 2026-11-28 | Agreed (OMNI-910) |
+| D-69 | How the model raises alerts: every footage with clip vectors scored (D-68's window), a second warns at `1 − p(Normal) ≥ θ_d`; one alert per run of warning seconds, at its first; "Event coming: crime / crash", the score as confidence, no time; severity crash high, crime high from 0.90 else medium | 2026-11-29 | Agreed (OMNI-911) |
 
 ---
 
@@ -1880,3 +1881,26 @@ uneven times, and a live camera has no window start. OMNI-910's ticket asks for 
 **Not changed:** the model, its thresholds and the alert rule (the level line, D-67). Where the kept frames sit on
 the grid exactly, the window is training's: on real validation samples the service's score equals
 `train_pfm.predict`'s to 3e-7 (OMNI-910).
+
+## D-69 · How the model raises alerts · 2026-11-29
+
+Written before the scorer's code (OMNI-911).
+
+- **What is scored:** every footage (video or camera) with clip vectors in Qdrant. Each pass asks Qdrant how many
+  points each footage has (a facet on `footage`); a footage whose count changed has its new points scored, each with
+  D-68's window. Scores are kept in memory per footage, so a pass costs nothing when nothing new arrived; a restart
+  scores everything once again
+- **A warning second:** `score = 1 − p(Normal) ≥ θ_d`, the served run's validation `θ_d` (D-65; UCF-Crime 0.6281, CCD
+  0.0581). The level line (D-67)
+- **A run:** a footage's scored points in time order that all warn. A point that does not warn ends it, and so does a
+  gap longer than the domain's window (D-68: 30 s crime, 5 s crash), which is new footage, not the same moment.
+  **One alert per run, at its first point.** Whether a run already has its alert is read from `alerts` (a model alert
+  on the same footage, on a segment inside the run), as the rule detector does (OMNI-908): a restart never raises a
+  run twice, and a live run that keeps warning stays one alert
+- **The alert:** `source = model`; `event_type` "Event coming: crime" (surveillance) or "Event coming: crash"
+  (traffic): no event type, the model answers event or Normal (D-62); `confidence` the score at the first warning
+  point; `expected_in_s` empty, `Δt` is not learned (`results.md` X22); `reasoning` the score, `θ_d` and the run id
+- **Severity, a fixed table (by hand, not measured):** a crash is **high** (CCD's lead time is under 3 s, SM-3: no
+  time to wait); a crime is **high** from a score of 0.90, else **medium**. A model alert is never low
+- **The rules:** unchanged, on their own thread for the cameras. Without a model the scorer does not start, `/health`
+  says so, and the rules carry on alone

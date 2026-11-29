@@ -78,7 +78,11 @@ def grid_window(points: list[tuple[float, int]], t: float, step_s: float, count:
     """D-68: the ids of the window ending at `t`, oldest first. `points` are the footage's `(timestamp_s, id)`
     (any order); grid point `g = t - k·step` takes the latest one in `(g - step, g]`. Stops at the first miss."""
     points = sorted(points)
-    times = [p[0] for p in points]
+    return _grid(points, [p[0] for p in points], t, step_s, count)
+
+
+def _grid(points: list[tuple[float, int]], times: list[float], t: float, step_s: float, count: int) -> list[int]:
+    """`grid_window` on points already sorted by time (`times` their times)."""
     chosen = []
     for k in range(count):
         g = t - k * step_s
@@ -115,6 +119,34 @@ class Forecaster:
         mask = torch.ones(x.shape[:2], dtype=torch.bool)
         logits, _ = self.model(x, mask, head)
         return float(1.0 - torch.softmax(logits.float(), dim=-1)[0, 0])
+
+    @torch.no_grad()
+    def scores(self, points: list[tuple[float, int, list[float]]], serve: Head, ids, batch: int = 256) -> dict[int, float]:
+        """`1 − p(Normal)` at each of `ids`, each with its D-68 window over `points` (`(timestamp_s, id, vector)` of
+        one footage, any order, holding at least each window's span). Windows batched, padded with a mask."""
+        points = sorted(points, key=lambda p: (p[0], p[1]))
+        keyed = [(p[0], p[1]) for p in points]
+        times = [p[0] for p in points]
+        vector = {p[1]: p[2] for p in points}
+        at = {p[1]: p[0] for p in points}
+        wanted = [i for i in ids if i in at]
+        windows = {i: _grid(keyed, times, at[i], serve.step_s, serve.points) for i in wanted}
+        out = {}
+        for start in range(0, len(wanted), batch):
+            part = [i for i in wanted[start:start + batch] if windows[i]]
+            if not part:
+                continue
+            length = max(len(windows[i]) for i in part)
+            x = np.zeros((len(part), length, len(vector[part[0]])), np.float32)
+            mask = np.zeros((len(part), length), bool)
+            for row, i in enumerate(part):
+                w = windows[i]
+                x[row, :len(w)] = [vector[j] for j in w]
+                mask[row, :len(w)] = True
+            logits, _ = self.model(torch.from_numpy(x), torch.from_numpy(mask), serve.head)
+            p_normal = torch.softmax(logits.float(), dim=-1)[:, 0].numpy()
+            out.update({i: float(1.0 - p) for i, p in zip(part, p_normal)})
+        return out
 
     def forecast(self, client: QdrantClient, collection: str, segment_id: int) -> Forecast:
         """The forecast at a stored segment, its window read from Qdrant's clip vectors (D-68)."""

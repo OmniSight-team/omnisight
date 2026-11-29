@@ -1,9 +1,10 @@
-"""The PFM service: the rule detector (OMNI-908) and the served forecaster (OMNI-910).
+"""The PFM service: the rule detector (OMNI-908), the served forecaster (OMNI-910) and its scorer (OMNI-911).
 
 No host port (like ingestion): nothing outside the Docker network reaches it.
 
 The forecaster is loaded **once**, when the module is imported (`pfm.forecaster`). Without a checkpoint the service
-still runs the rules, `/health` says why the model is not loaded, and `/predict` answers 503.
+still runs the rules, `/health` says why the model is not loaded, `/predict` answers 503 and the scorer, which
+raises the model's alerts (D-69), does not start.
 """
 
 import logging
@@ -19,10 +20,13 @@ from sqlalchemy import create_engine
 
 from pfm.detector import Detector
 from pfm.forecaster import Forecaster, NoClipVector, NoModelForDomain
+from pfm.scorer import Scorer
 from pfm.settings import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger(__name__)
+# qdrant-client logs every request at INFO: the scorer asks every few seconds.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 engine = create_engine(settings.database_url, pool_pre_ping=True)
 detector = Detector(
@@ -44,6 +48,7 @@ except FileNotFoundError as exc:
     log.warning(model_reason)
 
 qdrant = QdrantClient(host=settings.qdrant_host, port=settings.qdrant_port, timeout=settings.qdrant_timeout_s)
+scorer = None if forecaster is None else Scorer(engine, qdrant, settings.clip_collection, forecaster)
 
 
 @asynccontextmanager
@@ -52,10 +57,17 @@ async def lifespan(_app: FastAPI):
     worker = threading.Thread(
         target=detector.run_forever, args=(settings.rules_interval_s, stop), name="rule-detector", daemon=True
     )
-    worker.start()
+    workers = [worker]
+    if scorer is not None:
+        workers.append(threading.Thread(
+            target=scorer.run_forever, args=(settings.scorer_interval_s, stop), name="model-scorer", daemon=True
+        ))
+    for w in workers:
+        w.start()
     yield
     stop.set()
-    worker.join(timeout=10)
+    for w in workers:
+        w.join(timeout=10)
 
 
 app = FastAPI(title="omnisight-pfm", lifespan=lifespan)
@@ -66,10 +78,21 @@ def health() -> dict:
     model = (
         {"loaded": False, "reason": model_reason}
         if forecaster is None
-        else {"loaded": True, "model_run_id": forecaster.run_id, "thresholds": forecaster.thresholds}
+        else {
+            "loaded": True,
+            "model_run_id": forecaster.run_id,
+            "thresholds": forecaster.thresholds,
+            "scorer": {
+                "interval_s": settings.scorer_interval_s,
+                "last_pass_at": scorer.last_pass_at,
+                "footage": len(scorer.counts),
+                "alerts_raised": scorer.raised,
+                "error": scorer.last_error,
+            },
+        }
     )
     return {
-        "status": "ok" if detector.last_error is None else "degraded",
+        "status": "ok" if detector.last_error is None and (scorer is None or scorer.last_error is None) else "degraded",
         "rules": {
             "running": True,
             "interval_s": settings.rules_interval_s,
