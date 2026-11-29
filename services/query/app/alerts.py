@@ -40,6 +40,9 @@ class AlertOut(BaseModel):
     # The moment in the footage the alert points at: seconds into the video, or the live frame's time.
     timestamp_s: float | None
     thumb_url: str | None
+    # A camera alert's stored frame, full size, through the API (OMNI-909): a camera keeps frames, not a
+    # recording (K-29), so the Alerts page opens this, as search does. None on a video alert (it opens the player).
+    frame_url: str | None
     event_type: str
     confidence: float | None
     expected_in_s: float | None
@@ -64,6 +67,12 @@ class UnreadOut(BaseModel):
     unread: int
 
 
+class AssigneeOut(BaseModel):
+    id: int
+    email: str
+    role: Role
+
+
 Reviewer, Assignee = aliased(User), aliased(User)
 
 
@@ -83,6 +92,8 @@ def _out(row) -> AlertOut:
     return AlertOut(
         id=a.id, camera_id=a.camera_id, camera_name=camera_name, video_id=a.video_id, video_name=video_name,
         segment_id=a.segment_id, timestamp_s=timestamp_s, thumb_url=_thumb_url(thumb_path),
+        frame_url=(f"/cameras/{a.camera_id}/frames/{a.segment_id}/image"
+                   if a.camera_id is not None and a.segment_id is not None else None),
         event_type=a.event_type, confidence=a.confidence, expected_in_s=a.expected_in_s, severity=a.severity,
         status=a.status, source=a.source, reasoning=a.reasoning, tier_reached=a.tier_reached,
         raised_at=a.raised_at, reviewed_by=a.reviewed_by, reviewed_by_email=reviewer, reviewed_at=a.reviewed_at,
@@ -133,6 +144,13 @@ def list_alerts(
     else:
         query = query.order_by(Alert.raised_at.desc(), Alert.id.desc())
     return [_out(row) for row in db.execute(query.limit(limit)).all()]
+
+
+@router.get("/assignees", response_model=list[AssigneeOut])
+def list_assignees(db: Session = Depends(get_db), _user: User = Depends(get_current_user)) -> list[AssigneeOut]:
+    """Who an alert can be assigned to (OMNI-909): active operators and analysts, by email."""
+    users = db.scalars(select(User).where(User.is_active.is_(True), User.role.in_(REVIEWERS)).order_by(User.email))
+    return [AssigneeOut(id=u.id, email=u.email, role=u.role) for u in users]
 
 
 @router.get("/unread_count", response_model=UnreadOut)

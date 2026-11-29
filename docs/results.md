@@ -3098,4 +3098,5 @@ clip's domain. Vectors per kept frame, not on the grid: the scorer builds D-68's
 
 **Not covered:** how often clips like these warn (the held-out measures are X22-X24); normal clips through this path
 (the 10 surveillance videos already in raised none); live cameras (no clip vectors on the laptop, OMNI-X04);
-screenshots (no Alerts page before OMNI-909).
+the screenshots, taken once the Alerts page existed (OMNI-909, 2026-11-29): the three alerts as an operator sees
+them, `docs/evidence/model-alerts/alerts-page-forecaster.jpg`.

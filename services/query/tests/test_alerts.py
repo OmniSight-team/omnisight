@@ -261,3 +261,22 @@ def test_a_reviewed_status_needs_its_time(footage):
                     status=AlertStatus.CONFIRMED))
         with pytest.raises(IntegrityError):
             s.commit()
+
+
+# --- OMNI-909: what the Alerts page needs -------------------------------------------------------
+
+
+def test_a_camera_alert_links_its_stored_frame_and_a_video_alert_does_not(footage):
+    by_id = {a["id"]: a for a in client.get("/alerts", headers=_headers(Role.OPERATOR)).json()}
+    rule, model = by_id[footage["rule_old"]], by_id[footage["model_late"]]
+    assert rule["frame_url"] == f"/cameras/{footage['camera']}/frames/{rule['segment_id']}/image"
+    assert model["frame_url"] is None
+    assert by_id[footage["dismissed"]]["frame_url"] is None  # no segment
+
+
+def test_assignees_are_the_active_operators_and_analysts(footage):
+    resp = client.get("/alerts/assignees", headers=_headers(Role.ADMIN))
+    assert resp.status_code == 200
+    ours = [(a["email"], a["role"]) for a in resp.json() if a["email"].startswith("omni907-")]
+    assert ours == [(EMAILS[Role.ANALYST], "analyst"), (EMAILS[Role.OPERATOR], "operator")]
+    assert client.get("/alerts/assignees").status_code == 401

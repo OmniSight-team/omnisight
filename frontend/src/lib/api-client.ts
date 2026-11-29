@@ -698,3 +698,83 @@ export async function getEmbeddingStatus(scope: SearchScope): Promise<EmbeddingS
 export async function loadDataset(name: string, limit: number): Promise<{ queued: number }> {
   return request(`/datasets/${name}/load`, { method: "POST", body: JSON.stringify({ limit }) });
 }
+
+// --- Alerts (OMNI-907 / OMNI-909) ---------------------------------------------------------
+
+export type AlertStatus = "new" | "confirmed" | "dismissed";
+export type AlertSeverity = "low" | "medium" | "high";
+export type AlertSource = "rule" | "model";
+
+export interface Alert {
+  id: number;
+  camera_id: number | null;
+  camera_name: string | null;
+  video_id: number | null;
+  video_name: string | null;
+  segment_id: number | null;
+  // Seconds into the video, or a live frame's Unix time.
+  timestamp_s: number | null;
+  thumb_url: string | null;
+  // A camera alert's stored frame (through the API, with the token); null on a video alert.
+  frame_url: string | null;
+  event_type: string;
+  confidence: number | null;
+  expected_in_s: number | null;
+  severity: AlertSeverity;
+  status: AlertStatus;
+  source: AlertSource;
+  reasoning: string | null;
+  tier_reached: number | null;
+  raised_at: string;
+  reviewed_by: number | null;
+  reviewed_by_email: string | null;
+  reviewed_at: string | null;
+  assigned_to: number | null;
+  assigned_to_email: string | null;
+}
+
+export interface AlertFilters {
+  status?: AlertStatus;
+  camera_id?: number;
+  severity?: AlertSeverity;
+  source?: AlertSource;
+  limit?: number;
+}
+
+export interface Assignee {
+  id: number;
+  email: string;
+  role: Role;
+}
+
+// Newest first.
+export async function listAlerts(filters: AlertFilters = {}): Promise<Alert[]> {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") query.set(name, String(value));
+  }
+  return request<Alert[]>(`/alerts?${query}`);
+}
+
+export async function getUnreadAlerts(): Promise<number> {
+  return (await request<{ unread: number }>("/alerts/unread_count")).unread;
+}
+
+export async function reviewAlert(id: number, outcome: "confirm" | "dismiss"): Promise<Alert> {
+  return request<Alert>(`/alerts/${id}/${outcome}`, { method: "POST" });
+}
+
+export async function assignAlert(id: number, userId: number): Promise<Alert> {
+  return request<Alert>(`/alerts/${id}/assign`, { method: "POST", body: JSON.stringify({ user_id: userId }) });
+}
+
+export async function listAssignees(): Promise<Assignee[]> {
+  return request<Assignee[]>("/alerts/assignees");
+}
+
+// The sidebar's badge listens for this, so a review shows at once rather than on its next poll.
+export const ALERTS_CHANGED = "omnisight:alerts-changed";
+
+export function announceAlertsChanged(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(ALERTS_CHANGED));
+}
