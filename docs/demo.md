@@ -1,4 +1,54 @@
-# Demo: search, five minutes (slices 7 and 8)
+# Demo: alerts, five minutes (slices 9 and 10)
+
+For Wed 2 Dec. Fresh stack: `docker compose up -d`, open **https://localhost**, sign in as the operator
+(`scripts/seed_operator.py`; admin can look but not review). The `pfm` service needs about a minute after
+start to score; the three model alerts are on the two added clips (`Crash-1500/000284`, `Shoplifting027`).
+
+## 1. The inbox (1 min)
+
+Alerts, tab **To review**. Cards for the forecaster and for the rules, each with its severity, where, and
+how long ago. The sidebar badge and the dashboard's "Needs a look" show the same count.
+
+## 2. A model alert (2 min)
+
+Filter **Source = Forecaster**. Three cards:
+
+| Alert | Says | Expected in (model) | Real time left |
+|---|---|---|---|
+| Crash, `Crash-1500/000284`, at 1.5 s | A crash may be coming | about 3 s | 3.1 s |
+| Crime, `Shoplifting027`, at 15.6 s | A crime may be coming | about 12 s | 20.4 s |
+| Crime, `Shoplifting027`, at 18.7 s | A crime may be coming | about 11 s | 17.3 s |
+
+Each shows the score as a bar with a tick at the threshold; hover for the exact numbers. Say it plainly:
+the time is an estimate and not learned better than the mean; the crime ones are 6-8 s short. The domain
+is crash or crime, not a crime type. One lead-up gave two alerts (K-39). Click **Open video**: the player
+opens at that second. Sort **Soonest expected** puts the crash first; rule alerts come last.
+
+## 3. Review (30 s)
+
+Confirm one, Dismiss another, Assign a third: each leaves the list at once and the badge drops.
+
+## 4. The numbers (1.5 min)
+
+| Requirement | Target | Measured | Result |
+|---|---|---|---|
+| SM-3, early warning on CCD | mTTA 1.80 s (revised, D-2) | 2.74 s, 242 of 243 clips warned, 11.1% of normal clips falsely | Pass |
+| SM-2, UCF-Crime within-window AUC | 0.70 (revised, D-65) | 0.7851 shifted (D-66); 0.5736 unshifted | Pass shifted, fail unshifted |
+| NFR-3, a forecast | under 2 s | p50 66 ms, max 722 ms | Pass |
+| TC-5 | early, accurate, bounded false alarms | 1,273 windows; unseen domain not tested | Partial |
+
+Where to see them: `docs/results.md`. Be ready to say why SM-2 is two numbers: the unshifted held-out windows
+follow position in the window more than the coming event (D-66); and that the Phase A targets were our own
+choices.
+
+## If something goes wrong
+
+- No model alerts: `docker compose logs pfm`; `/health` on `pfm` says whether the model loaded.
+- Alerts page empty: the **To review** tab shows only new ones; try **All**.
+
+---
+
+# Earlier walk: search (slices 7 and 8)
 
 For the supervisor. Start on a fresh stack: `docker compose up -d`, open **https://localhost**
 (not port 3000: playback only works through nginx) and sign in. All 9 VIRAT videos have both
