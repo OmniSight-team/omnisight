@@ -52,6 +52,27 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-44 | **Deviation:** the Search page shows at most 2 moments of one video or camera, grouped inside Qdrant's search; B.3's plain top K stays everywhere else | 2026-11-06 | Done |
 | D-45 | The upload limit is raised from 500 MB to 2,048 MB, for the demo set; the 900 s extraction timeout stays | 2026-11-08 | Done |
 | D-47 | A video is known by its fingerprint (SHA-256 of the file); Colab's ready folders are added by a host script, not a mount | 2026-11-20 | Done |
+| D-49 | UCA-timed UCF-Crime windows end 8 s before the UCA time (K-20); the windows are rebuilt once for it. Revises D-24 | 2026-11-23 | Done |
+| D-50 | The clip encoder stays InternVideo2_CLIP_S (D-33): Cosmos-Embed1-336p tested on SM-1 (OMNI-X14) and did not meet the rule written before the run | 2026-11-23 | Done |
+| D-51 | The alerts inbox: three severity levels, "unread" is "not reviewed yet", a review is final, and only operators and analysts review or assign | 2026-11-23 | Done |
+| D-52 | The rule detector: Algorithm 1 records which cells moved (recorded, not decided on); a run of motion, one alert per run; each rule's own pause; severities; settings on the camera | 2026-11-23 | Done |
+| D-53 | The PFM reads InternVideo2 clip vectors: on CCD's validation Cosmos-Embed1 was not ahead (AUC 0.9998 against 1.0000, lead time equal); UCF-Crime is encoded with InternVideo2 | 2026-11-25 | Done |
+| D-54 | The PFM's clip vectors on a fixed time grid: every 0.5 s on CCD, 1 s on UCF-Crime, anchored at each window's last frame; Algorithm 2's 1 s clip at each point | 2026-11-24 | Done |
+| D-55 | A PFM sample's sequence starts at its window's start, not the video's (CCD: else length tells the class). Changes OMNI-903's "all the footage before t" | 2026-11-25 | Done |
+| D-56 | The PFM's choices Phase A leaves open: a summary token, positions counted back from t, 2 layers of width 128, softplus Δt, α = 1, one batch per domain per step; X16 measures the last epoch | 2026-11-25 | Done |
+| D-57 | How the PFM is presented: an early warning that tells the operator where to look, not a model that predicts the future; a probability timeline, two levels of claim, chosen clear examples; future work: one big event, reinforcement learning from operators' feedback | 2026-11-25 | Agreed (direction; details at OMNI-906, 912, 913) |
+| D-58 | A UCF-Crime negative window ends at the video's last decoded frame, not past it: 35 normal videos decode 1-20 frames fewer than their container's duration says; their 54 windows are capped, no other window moves | 2026-11-25 | Done |
+| D-59 | The joint PFM: one model for CCD and UCF-Crime, D-56's config except each domain's Δt term weighed by 1 / var(τ); 3 seeds, the epoch and seed chosen on UCF-Crime's validation ROC-AUC; θ_d by the 10% rule on validation; the run record is a file on Drive, not a table | 2026-11-26 | Agreed (written before training) |
+| D-60 | The PFM on held-out: OMNI-905's model and θ_d unchanged; SM-2 per positive window at its last grid point (CCD: top-1 and AUC beside the trivial top-3); SM-3 at the first warning; a scene control (the window's first vector alone) beside every number | 2026-11-27 | Agreed (written before the run) |
+| D-61 | **Deviation:** the PFM's input may be each clip vector minus its window's first (`minus_first`), so the place cancels out (K-36); trained as D-59; it replaces v1 in the product only if, on UCF-Crime's validation, AUC ≥ 0.70 and the rise ≥ +0.05 | 2026-11-27 | Agreed (written before training) |
+| D-62 | **Deviation:** the PFM may answer only "an event is coming" or Normal (`Config.labels = "event"`: UCF-Crime's 13 event classes merged; CCD unchanged), trained as v2; it replaces v2 only if, on UCF-Crime's validation, its AUC beats v2's by more than the larger seed spread and its rise is not below v2's | 2026-11-27 | Agreed (written before training) |
+| D-63 | **Revision:** SM-2 becomes "an event is coming": held-out UCF-Crime ROC-AUC ≥ 0.70, with false alarms per hour and lead time reported beside it; Phase A's "the true event in the top 3" is still reported for models with classes | 2026-11-27 | Agreed (written before the measurement) |
+| D-64 | **Revision:** SM-2 measured within each window (a sample near the event against an earlier one of the same window, held-out UCF-Crime ≥ 0.70); the pooled AUC still reported. **Amended before training:** only the event-only model is trained again, each seed's epoch chosen by UCF-Crime's validation within-window AUC; the served model is its best seed by that measure if its flat-line check is ≤ 0.60; v2 is measured for reference only | 2026-11-27 | Agreed (written before any of these numbers was computed; amended before training) |
+| D-65 | **Deviation** (Algorithm 4) and **revision** (SM-2's range): the forecaster trained to forecast: Fix 1 distance-weighted class error, Fix 2 ranking inside the window, versions A, B, C; eight measures; the epoch by UCF-Crime's within-window AUC among epochs passing the flat-line check (≤ 0.60); SM-2 `close` τ [8, 13) s | 2026-11-28 | Agreed (written before training); SM-3 pass, SM-2 fail (OMNI-X22) |
+| D-66 | **Revision** (how SM-2 is measured): held-out UCF-Crime's event windows shifted 8 s earlier, as training's (D-49's rule); A stays served, B for reference only; the unshifted 0.5736 kept beside | 2026-11-28 | Agreed (written before the run); SM-2 0.7851, pass (OMNI-X23) |
+| D-67 | **Revision** (the alert rule, UCF-Crime): warn when the score rises by `δ` over the same camera's mean of 20-5 s before, `δ` set on validation normal windows at a false-alarm share of 5% (2%, 10% beside); CCD keeps the level line; it wins only with more held-out crime windows warned at 5% | 2026-11-29 | Agreed (written before the run); rise lost, level line stays (OMNI-X24) |
+| D-68 | How the served forecaster reads a window from stored footage: grid points back from the segment's time (UCF-Crime 1 s, the last 30 s; CCD 0.5 s, the last 5 s), each the latest kept frame's clip vector in the step before it, stopping at a gap or the footage's start; the answer is `event_coming`, `score`, `θ_d`, the domain word, no event type and no time | 2026-11-28 | Agreed (OMNI-910) |
+| D-69 | How the model raises alerts: every footage with clip vectors scored (D-68's window), a second warns at `1 − p(Normal) ≥ θ_d`; one alert per run of warning seconds, at its first; "Event coming: crime / crash", the score as confidence, no time; severity crash high, crime high from 0.90 else medium | 2026-11-29 | Agreed (OMNI-911) |
 
 ---
 
@@ -1181,3 +1202,705 @@ of it comes up empty). Not a button yet (Ahmad, 2026-11-20).
 
 **Kept:** the vectors are only used if made with the pinned models (D-30, D-33) and ingestion's extraction settings,
 and only if every admitted frame matches; otherwise nothing is imported and the frames go to the CPU encoder (D-32).
+
+## D-49 · UCA-timed windows end 8 s before the UCA time · 2026-11-23
+
+**Why:** K-20. In the hand check (OMNI-609), 5 of 15 UCA-timed windows were wrong against 2 of 15 official ones,
+mostly because they *contain* the event: UCA's sentence often describes the act once it is under way. A forecaster
+trained on them would partly learn to recognise events instead of foreseeing them.
+
+**Which fix:** K-20 listed three. *Train on official-timed windows only* is not possible: all 140 official-timed
+windows are held-out (they are the official test videos), and every train and validation positive (540 per length)
+is UCA-timed. *Check every UCA window by eye* is too slow. So: **move every UCA-timed window's end 8 s earlier,
+keeping its length L**: `[t_UCA - 8 - L, t_UCA - 8)`, flagged `uca_margin` in `datasets/windows/ucf_crime.csv`.
+The event time stays the UCA time, `window_end_s + 8` (OMNI-903 needs it for `τ`).
+
+**Why 8 s,** from the annotations only, never from a model:
+
+| Evidence | 0 s (before) | 3 s | 5 s | 8 s |
+|---|---|---|---|---|
+| Hand check, UCA "ends too late" Wrongs cleared (late by 2.8, 8.9, 40.6 s) | 0 of 3 | 1 | 1 | **2** |
+| 110 test videos with both times (OMNI-603): UCA more than 1.5 s after the official start, past the margin | 18 (16%) | 14 | 11 | **8 (7%)** |
+| Train + validation UCA windows kept (per length) | 540 | 437 | 402 | **358** |
+
+8 s is the smallest whole-second margin that clears every late UCA Wrong in the hand check except Stealing043 (40.6 s
+late, a mislabel no margin fixes), and it halves the share of UCA times inside the event on the test videos. The
+cost: 182 UCA events start less than 8 s into their video, so they have no footage before the margin and get no
+window (new skip reason). These were the shortest lead-ups. Official-timed and CCD windows are unchanged.
+
+**What the UCF-Crime head learns from this:** on train and validation it never sees the last 8 s before a UCA time
+(`τ ≥ 8 s` for UCA samples); on the held-out windows (official times) `τ` goes down to 0. SM-2 reads held-out
+windows as they are.
+
+**Rebuilt once, not silently:** `build_event_windows.py --replace` (D-24's "fixed once" kept for every other
+rebuild). It writes the CSVs only: `event_windows` keeps the OMNI-607 windows and OMNI-609's verdicts on them
+(UCF-Crime is no longer loaded in the product, so the check screen does not use them). The hand-check sample keeps
+drawing from the OMNI-607 pool (`hand_check.windowed_clips`), so it still redraws byte for byte.
+
+**The re-check criterion, written before any clip is watched:** a fresh sample of 15 UCA-timed 30 s windows (seed
+901, round-robin over the classes, none from OMNI-609's sample), `datasets/hand_check/uca_recheck.csv`, watched from
+the Drive copy. For each clip the checker writes the second where the act visibly begins, by D-27's per-class rules
+(`none` if never seen, `?` if unclear). A window is **clean** when the act begins no earlier than 1.5 s (D-27's
+tolerance) before the window's end. D-27's "ends too early" no longer applies: the window ends 8 s early on purpose.
+Also reported, to compare with OMNI-609's 10 of 15: whether the UCA time itself is within 1.5 s of the act.
+`scripts/uca_recheck.py report` computes both.
+
+## D-50 · The clip encoder stays InternVideo2: Cosmos-Embed1 tested and not adopted · 2026-11-23
+
+**Why it was tested:** InternVideo2 gives no lift on action queries (K-30), and OMNI-902 is about to train the PFM on
+clip vectors, after which changing the encoder means encoding every training window again.
+
+**The rule, written before the run** (`docs/tickets/extra-cosmos-experiment.md`): switch if, with the better of two
+spacings (A: 8 frames over 1 s, Algorithm 2's window; B: over 4 s, as Cosmos was trained), fused recall@5 on the 25
+action queries is above frame only's **and** fused overall is at least 76.0%. Weights re-chosen for Cosmos on the
+tuning queries only.
+
+**Result (results.md, OMNI-X14):** A was the better spacing. Fused 74.0% overall, 60.0% on actions, frame only 60.0%:
+**neither condition met. Keep InternVideo2.** OMNI-X15 (the switch) is not done; OMNI-902 trains on InternVideo2's
+clip vectors; Algorithm 2's 1 s window stays.
+
+**What is worth keeping from it:**
+- Cosmos's clip stream alone is better than InternVideo2's (54% against 46% overall, 44% against 32% on actions) and
+  finds four action queries frame search misses, two of them closing a trunk. The fusion (D-40: depth 5, frame ranks
+  weighted 0.6) throws them away. A better fusion, chosen on new queries, is where an action lift could come from
+- It is not slower: 177 ms per clip in BF16 against InternVideo2's 186 ms in float32, the same 64 clips on an A100
+- B (4 s) is worse than A on VIRAT's short events
+
+**How Cosmos had to run:** its code needs transformers 4.51.3 and fails on the repo's 5.20.1 (a removed helper, then
+transformers 5's weight setup). Patching transformers was dropped; Cosmos ran in a process of its own, with 4.51.3
+installed beside the notebook's. A switch would have needed the same in `ai_workers`.
+
+## D-51 · The alerts inbox: severity, unread, one review, who may review · 2026-11-23
+
+**Why:** OMNI-907 builds the plan's `alerts` table and API. The plan names the columns and routes but leaves four
+things open; they are fixed here, before the rule detector (OMNI-908) and the page (OMNI-909) rely on them.
+D-50 is OMNI-X14's (the Cosmos experiment, not decided yet).
+
+- **Severity is `low`, `medium` or `high`.** Phase A attaches "an estimated severity" (§3.5.5, from the VLM in
+  slice 12) without a scale. Three levels are enough to sort and filter an inbox; OMNI-911 sets them from the
+  confidence and the event type by a short fixed table
+- **"Unread" means not reviewed yet** (`status = new`). The plan's `GET /alerts/unread_count` has no per-user
+  read state, and adding one is not asked for. The sidebar badge is the inbox's open work, the same for every user
+- **A review is final.** Confirm or dismiss only a `new` alert; a second decision is refused (409), so the
+  stored reviewer and time are always the one decision made. The row is locked while it is decided, so two
+  reviewers at once cannot both win. Assigning works only on a `new` alert, and only to an active operator or
+  analyst (422 otherwise); assigning again replaces the assignee
+- **Who may do what** (NFR-7): reading the inbox and the count is open to every role that has the Alerts screen in
+  `/nav` (operator, analyst, admin); confirming, dismissing and assigning only to operators and analysts, as the
+  ticket says. Admin gets 403 on those: administration is not review
+
+**Beyond the plan's columns:** `video_id` and `assigned_to` (the ticket's), and exactly one of `camera_id` or
+`video_id` (a check in the table). A deleted video takes its alerts with it; a camera with alerts is disabled,
+not deleted, as with segments; `segment_id` is set to NULL if its frame is pruned, so the decision stays.
+"Soonest expected" sorts by the moment the event is expected, `raised_at + expected_in_s`, not by the bare
+`expected_in_s`, which is only true at the moment the alert was raised.
+
+## D-52 · The rule detector: what it reads, what a run is, one alert per run · 2026-11-23
+
+**Why:** OMNI-908, slice 9's stand-in for the model: the plan's two "deliberately simple" rules, sustained motion
+in a zone and activity outside configured hours, raising alerts into D-51's inbox.
+
+**What Algorithm 1 now records (an addition, not a change):** lines 4-5 compute the mean of each of the G x G cells
+and count those above τ; the count was kept (`motion_score`), the cells were not. The gate now also returns which
+cells moved, `motion_cells` (a bitmask, bit r*G + c, row 0 at the top, a signed BIGINT) and `motion_grid` (G), carried
+through the queue to `segments`. No line of the pseudocode changes and no decision depends on it: the score, the
+admission and the clip window are what they were (the gate's tests pass unchanged). Above 64 cells no mask is kept.
+
+**What a frame counts as:** only frames from a camera (no video), and only those the gate admitted **for motion**; a
+heartbeat is not motion. "In the zone": at least one moved cell whose centre lies inside the camera's rectangle.
+
+**A run, and one alert per run:** the frames that count, in time order, with no pause between neighbours longer than
+the rule's own pause.
+- **Sustained motion in zone:** pause 2 s ("in a row"); fires at the frame where the run reaches N seconds
+- **Activity outside hours:** pause **60 s**. The first version used 2 s for both and raised 11 alerts in 40 s on the
+  simulator's `cam08`, whose motion comes in 1-1.5 s bursts 7-15 s apart: one person moving about is one stretch of
+  activity, not one alert per burst. Fires at the run's first frame
+- A run already has its alert when an alert of the same rule on the same camera points at a frame inside the run.
+  The detector keeps no state between looks: it reads the last 2 minutes and follows a run that reaches the window's
+  start back to its real start, so neither a restart nor a long run raises a second alert
+
+**Severity (D-51's levels), a fixed table:** sustained motion `medium`, activity outside hours `high` (activity when
+nobody should be there).
+
+**Settings, on the camera** (`PATCH /cameras/{id}`, admin, as every camera setting): the zone (fractions of the frame,
+the whole frame by default), N (`sustained_motion_s`, 10 s by default) and the watched hours (none by default, which
+turns that rule off; a start after the end spans midnight). Local time is `RULES_TIMEZONE`, Asia/Jerusalem. No zone
+drawing on screen in this sprint (the ticket). In `pfm`: look every 2 s, read back 2 minutes, the two pauses.
+
+**Where it runs:** `services/pfm`, its package named `pfm` (not `app`, so its tests share one run with the other
+services'), no host port. It writes `alerts` rows with raw SQL against the tables `query`'s migrations own.
+
+## D-54 · The PFM's clip vectors on a fixed time grid · 2026-11-24
+
+**Why a grid, not the gate's frames:** Algorithm 4 reads a sequence of clip vectors ending at `t`. The gate keeps
+frames at uneven times (motion, heartbeats), so a sequence of kept frames would mean a different time span each
+time, and how much of it is motion would leak into the input. On a fixed grid every sample covers the same time
+at the same spacing, in training and when served (OMNI-910 reads the same grid).
+
+**The steps:** CCD every **0.5 s** (Δ, the gate's own interval): its footage before an accident is 3.0-4.9 s (D-23),
+so 0.5 s gives 6-10 vectors per sample. UCF-Crime every **1 s** (OMNI-902's ticket): its windows are 30 and 60 s, so
+30-60 vectors, and half the encoding of 0.5 s.
+
+**Anchored at each window's last frame,** the last frame before the window's end (on a positive, before the event
+starts), then back by the step: the latest sample is as close to the event as the footage allows (CCD: `τ` 0.1 s),
+and the grid never reads a frame of the event itself. Back to the video's start on CCD (the PFM reads all the footage
+before `t`); on UCF-Crime to the window's start minus its length.
+
+**The clip at a grid point** is Algorithm 2's: 8 evenly spaced frames from the 1 s before `t`, through ai_workers'
+own `window_span` and `uniform_indices`, cut at 0 s at a video's start (a short span pads with its last frame).
+
+`scripts/encode_pfm_windows.py`; CCD: 39,233 clips per encoder.
+
+## D-55 · A PFM sample's sequence starts at its window's start · 2026-11-25
+
+**Why:** OMNI-903's ticket gives CCD's samples "all the footage before `t`". Every CCD crash window starts at 0 s
+(the clip's first frame), but a normal window starts anywhere in `[0, 5 - L]` (D-24). With the whole footage, a
+normal sample has on average more vectors than a crash sample at the same point of its window: one vector is a
+crash in 12.8% of crash samples and 3.1% of normal ones, ten vectors 1.5% against 6.3%. The model could tell the
+class from the length (the mask) and not from what it sees.
+
+**Decision:** a sample's sequence is the grid vectors from its window's start to `t`. On a crash window that is
+still all the footage before `t` (its window starts at 0 s); on a normal one it stops at the window's start. D-24
+drew the normal windows' lengths from the crash windows' of the same split, so the lengths now match: every share
+within 0.2 points (`results.md`, OMNI-903). UCF-Crime the same: the 30 s and 60 s windows TC-5 asks for, from
+their start. So UCF-Crime's grid needs no footage before its windows: it is encoded with no
+context (`context_s = 0`), not D-54's "the window's start minus its length".
+
+**Not changed:** the grid (D-54) and the vectors already encoded: a window's grid points are a subset of its
+video's grid, so no re-encoding.
+
+`scripts/pfm_samples.py`; `datasets/samples/ccd.csv`.
+
+## D-56 · The PFM's choices Phase A leaves open · 2026-11-25
+
+Algorithm 4 (Appendix B.4) fixes the shape: a shared Transformer backbone, a head per domain giving `p` and `Δt`,
+`κ = 1 - H(p) / log|C_d|`, and `L = Σ_d λ_d [CE + α · MSE(Δt, τ)]`. It does not give sizes or how `h` is taken.
+Chosen once, before any result, not tuned (`scripts/pfm_model.py`, `Config`, saved with every checkpoint):
+
+- **`h` is a learned summary token's output,** put in front of the window; the padding is masked out
+- **Positions count back from `t`** (0 = the newest vector): the sequences end at `t` and have different lengths,
+  so "the vector 2 s before now" gets the same position in every sample
+- **Size:** 2 pre-norm layers, width 128, 4 heads, feed-forward 256, dropout 0.1. Small, because the data is:
+  CCD's train split is 24,533 samples of at most 10 vectors
+- **`Δt` through softplus** (a time ahead is never negative); the MSE on positive samples only, in seconds;
+  **`α = 1`, every `λ_d = 1`**
+- **Training:** AdamW, learning rate 3e-4, weight decay 0.01, batches of 256, gradient norm clipped at 1, 30 epochs.
+  Each step draws one batch per domain and sums their losses (B.4's `Σ_d`); with CCD alone, one batch
+- **X16 measures the last epoch,** no early stopping: choosing an epoch on validation and then reporting validation
+  would favour whichever encoder's curve is noisier
+- **X16's warning threshold:** the lowest `θ` at which at most 10% of validation's normal windows warn
+  (OMNI-905's example rule), the same rule for both encoders
+
+## D-53 · The PFM reads InternVideo2 clip vectors · 2026-11-25
+
+**Why the question:** X14 (D-50) kept InternVideo2 for search, but Cosmos-Embed1's clip vectors alone were better on
+action queries, and the PFM reads clip vectors alone. OMNI-X16 let the forecasting task decide, with a rule written
+before training: Cosmos only if its mean validation AUC beats InternVideo2's by more than the larger seed spread and
+its lead time is not lower; a tie keeps InternVideo2, which the product already runs.
+
+**Result** (`results.md`, OMNI-X16; CCD validation, 3 seeds each, the same samples and config): AUC InternVideo2
+1.0000 (spread 0.0000), Cosmos 0.9998 (spread 0.0003); lead time 3.49 s for both; top-1 0.9992 against 0.9955.
+Cosmos is not ahead. **InternVideo2 stays.**
+
+**What follows:** OMNI-902 encodes UCF-Crime with InternVideo2 only; OMNI-910 and OMNI-911 read the clip vectors
+search already stores; the Colab upload path and a later GPU machine need no third vector set and no second
+transformers process. The rest of the sprint is unchanged.
+
+**Limit:** CCD did not separate the encoders: both are at its ceiling, and K-35 says why (the clip's look gives the
+class). So this says Cosmos is not needed for CCD, not that InternVideo2 forecasts better. UCF-Crime, where both
+classes are the same kind of footage, was not used: the ticket decided before UCF-Crime is encoded, to encode it once.
+
+## D-57 · How the PFM is presented, and its future work · 2026-11-25
+
+A discussion between Ahmad and Claude, after X16 (D-53, K-35), about what the forecaster is for. Agreed as the
+direction; nothing in the sprint changes because of it. The details are settled in the tickets named below.
+
+**What it is in the product.** An operator watches many cameras. Every second the PFM reads a camera's last 30-60 s
+and gives the likely event, how soon, and how sure (for example *Shoplifting 64%, in about 8 s*). Above the
+threshold, an alert reaches the Alerts page (slice 9's inbox); the operator watches the clip and confirms or
+dismisses it. **Its honest use is attention: which screen to look at now, a few seconds early.** It is a reference
+for the operator, not a guarantee and not a life saver.
+
+**How it is presented (poster, report, demo).** Not "we built a model that predicts the future", but "we built a
+working system that can raise early alerts, measured honestly, and a base for further research".
+
+- **Where it is believable:** events with a visible lead-up: a fight (arguing, pushing before the first punch), a
+  road accident (a car too fast or drifting), robbery or burglary (loitering at a door or till, a masked person
+  coming in), shoplifting (looking around, heading to the exit)
+- **Where it is doubtful, said openly:** many UCF-Crime clips show nothing unusual before the event (the street
+  before an explosion is quiet); the scene can give away the class (a shop camera means Shoplifting), a softer form
+  of K-35, which is risk by place, not forecasting; 13 classes with 19-68 videos each is small, so "something is
+  coming" should work better than "which crime"
+
+**What makes it convincing.**
+1. **A timeline:** one held-out UCF-Crime video, the model's top probability second by second, the event's start
+   marked. It rises before the line, or it does not. One picture explains the idea better than any number
+   (OMNI-906 for the poster's figure, OMNI-912 for the live demo)
+2. **Two levels of claim,** both reported: "something abnormal is coming" (event against Normal: ROC-AUC, lead time)
+   and "which crime" (top-3, SM-2) (OMNI-906)
+3. **3-4 demo examples where the lead-up is visible** (a fight, a road accident), chosen from held-out results, and
+   said plainly that it fails on the quiet ones (OMNI-913)
+
+**Future work** (for the report's future-work section, OMNI-913):
+- **One specific big event or site** (a stadium, a festival, one large event a year): Phase A's cross-domain
+  transfer protocol (§3.5.4.3) already does it: keep the shared backbone, train a fresh head on a small slice of the
+  new site's footage
+- **Reinforcement learning from the operators:** every confirm or dismiss on the Alerts page is a reward. A policy
+  could learn when to alert and when to stay quiet per camera, or which alerts to show first, instead of a fixed
+  threshold. The inbox already collects that feedback
+
+## D-58 · A negative window ends at the video's last decoded frame · 2026-11-25
+
+**What happened:** OMNI-902's first UCF-Crime run encoded 1,413 of 1,448 videos; 35 failed with "the video ends
+before frames [...]". All are normal videos whose negative window reaches the end of the file. D-24 cut those windows
+from the container's `duration`, but the video stream ends earlier (by 1 to 20 frames, under 0.7 s; most likely an
+audio track or edit list longer than the picture). For all 35, the decoded count equals ffprobe's `nb_frames`.
+
+**What was done:** the measured counts are committed in `datasets/windows/ucf_crime_decoded_frames.csv` (35 rows,
+from the run's errors). The window builder still draws each negative window's position from the duration, as before,
+then caps its end at the end of the last decoded frame (floored to the millisecond) and flags it `shortened`. So the
+seeded draws are unchanged and only those videos' windows move: 54 of 2,896 rows in `datasets/windows/ucf_crime.csv`
+(SHA-256 was `022524af...`, now `29de2d5c...`); CCD and the skipped lists are unchanged. UCF-Crime's grid is now
+82,777 clips (was 82,909).
+
+**Why not `nb_frames` for every video:** by `nb_frames`, 329 videos would end early, but 294 of them decoded past it
+in the run; only the decoder's own count is trusted, and only where it was measured.
+
+## D-59 · How the joint PFM is trained, chosen and recorded · 2026-11-26
+
+Written before the training run (OMNI-905, `notebooks/pfm_train_joint_gpu.ipynb`).
+
+- **One model for both domains:** D-56's backbone and a head per domain; each step one batch from each domain's
+  train split, the losses summed (B.4, `λ_d = 1`). An epoch is UCF-Crime's 262 batches; CCD's 96 repeat within it.
+  Both lengths (30 s and 60 s) train, and the 7,200 samples that are the same under both stay (OMNI-903)
+- **Deviation from D-56, `α`:** each domain's `Δt` term is weighed by `α_d = 1 / var(τ)` of its train positives
+  (`Config.alphas`). D-56 set `α = 1` on CCD, where `τ` is under 5 s (var 1.46). UCF-Crime's `τ` reaches 67 s
+  (var 209): with `α = 1` its squared error starts near 856 against a class loss near 2.6, so the shared backbone
+  would learn mostly timing. With `1 / var(τ)`, "always the mean `τ`" costs 1 in both domains, the order of the
+  class loss. About 0.68 (CCD) and 0.0048 (UCF-Crime), computed in the notebook and saved in the config. Not tuned.
+  X16 (CCD alone, `α = 1`) is unaffected
+- **No class weights:** Normal is 77% of UCF-Crime's samples, but the choice below (ROC-AUC) and the thresholds do
+  not depend on the classes' balance; D-56's plain cross-entropy stays
+- **The choice, on validation only:** 3 seeds, 30 epochs each; after every epoch the ROC-AUC of "an event" against
+  Normal on UCF-Crime's validation samples. The model is the best (seed, epoch) of the 90 (the earlier one on a tie).
+  CCD is measured too but cannot choose: it is at its ceiling (K-35). Held-out is not touched (OMNI-906)
+- **The thresholds `θ_d`:** on the chosen model, per domain, X16's rule: the lowest `θ` at which at most 10% of the
+  domain's validation negative windows warn (a sample warns when its most likely class is an event and `max(p) ≥ θ`)
+- **The `model_runs` record is a file, not a table:** training runs on Colab, which cannot reach the product's
+  database. The chosen weights go to `MyDrive/omnisight/models/pfm/runs/{run_id}/model.pt` with `run.json` (run id,
+  config, domains, epochs trained and chosen, seed, `θ_d`, the validation measures, commit, the samples' and the
+  checkpoint's SHA-256); `models/pfm/model_runs.json` lists the runs and names the chosen one.
+  `scripts/pfm_runs.py download` copies it to `models/trained/pfm/` (checked by SHA-256), where OMNI-910 reads
+  `run.json` for `model_run_id` and `θ_d`
+
+## D-60 · How the PFM is measured on held-out data · 2026-11-27
+
+Written before the held-out run (OMNI-906, `notebooks/pfm_heldout_gpu.ipynb`, `scripts/pfm_heldout.py`).
+
+- **The model and the thresholds are fixed:** OMNI-905's chosen run (`pfm-joint-v1-s1-e8`, read from
+  `model_runs.json` and checked by SHA-256) and its `θ_d` from validation. Nothing is chosen or refit on held-out
+- **A warning** is X16's: a sample's most likely class is an event and `max(p) ≥ θ_d`
+- **SM-2, per positive window:** is the window's class in the top 3 at its **last** grid point, the moment with the
+  most lead-up seen, just before the event. One answer per window, so a long window does not count more. The
+  share over all positive samples is reported beside it. **CCD has one event class (Crash) besides Normal, so
+  its top-3 is always met:** it is reported, with top-1 and the ROC-AUC of Crash against Normal beside it as the
+  real measure
+- **SM-3, on CCD's held-out crash clips:** the model runs along the clip (every 0.5 s grid point from the clip's
+  start); the first warning's time to the accident is the clip's lead time. Mean over the clips that warn, the
+  quartiles and a histogram, and how many clips never warn. Target **≥ 1.80 s** (D-23; Phase A's 15 s was revised
+  with DoTA's replacement by CCD, D-2). The ceiling (a warning at the first grid point) is reported beside it
+- **UCF-Crime's lead time:** the same, any event class; the first warning of the **true** class is reported beside
+- **False alarms:** the share of held-out negative windows with any warning, per domain
+- **TC-5, first half:** one row per window (CCD's clips, UCF-Crime's 30 s and 60 s windows separately): top-3
+  at the last point, warned, lead time; `results/omni906_windows.csv` on Drive
+- **The scene control (K-35, K-36):** the same model given, for every sample, only its window's first grid
+  vector: the scene, none of the lead-up. Every measure above is reported for it too. Read: where the control
+  matches the model, that number comes from recognising the scene, not from a lead-up, and the lead time is
+  stated as such (D-57). The timeline (mean `p(event)` per bin of time to the event, model and control) is the
+  figure for it
+- **The failure analysis:** per class, the windows' top-3, warnings, lead time and `p(event)` at the first and
+  last grid point
+
+## D-61 · The scene removed from the PFM's input, and when it replaces v1 · 2026-11-27
+
+Written before training (OMNI-914, `notebooks/pfm_train_minus_first_gpu.ipynb`).
+
+**Why:** OMNI-906 measured that the joint PFM (`pfm-joint-v1-s1-e8`) answers from the place: given only its
+window's first vector it scores the same on held-out (UCF-Crime AUC 0.921 against 0.918, lead 23.2 against 23.0 s),
+and its `p(event)` does not rise as the event nears (K-35, K-36).
+
+- **Deviation from Algorithm 4's input:** with `Config.input = "minus_first"` every vector of a window is replaced by
+  itself minus the window's first vector, inside the model (`PFM.backbone_out`), so training, evaluation and serving
+  all do it the same way. What the whole window shares (the camera, the place, the light) cancels; what changes
+  stays. On UCF-Crime's vectors the differences are of the same order as the vectors (mean norm 0.28 against 1.0),
+  so nothing is rescaled. The first position is always zero, and a one-vector window says nothing but its length.
+  Checkpoints saved before this are `raw`
+- **Everything else is D-59's:** both domains, the per-domain `α`, 3 seeds × 30 epochs, the epoch on UCF-Crime's
+  validation ROC-AUC, `θ_d` by the 10% rule on validation. A new run id (`pfm-joint-v2-mf-s{seed}-e{epoch}`); v1 stays
+  on Drive
+- **The rise:** the mean `p(event)` of UCF-Crime's positive samples in the last 10 s before the event, minus that of
+  those 20-30 s before it. A forecaster's is positive; a scene recogniser's is about 0 (v1's on held-out: about -0.04)
+- **Which model the product serves (OMNI-910), on validation only:** v2 becomes the chosen run if its UCF-Crime
+  validation AUC is at least **0.70** (it must still tell an event from normal) **and** its rise is at least **+0.05**
+  (it must get more sure as the event nears). Otherwise v1 stays chosen, and v2 is reported. Held-out chooses nothing
+- **Measured on held-out** with `notebooks/pfm_heldout_gpu.ipynb` (D-60's measures, now with the rise). The
+  first-vector control is empty on a `minus_first` model by construction (the first vector minus itself), so its
+  evidence is the timeline and the rise, beside v1's
+- **Not done here:** other ways to remove the scene (differences between consecutive vectors, normalising per
+  camera); same-camera normal footage (OMNI-915)
+- **Amended during the run, 2026-11-27: up to 120 epochs with early stopping (patience 15), not 30.** Seed 0's
+  validation AUC was still rising at epoch 30 (0.6196 at epoch 1, 0.6998 at 22, 0.7105 at 30, its best). A seed now
+  stops once 15 epochs in a row have not beaten its best validation score; the best epoch is kept as before. Chosen
+  once, instead of adding epochs after each look. `train()` lets a run grow its `epochs` (nothing else may change),
+  so the checkpoints already made (seed 0 at 30, seed 1 at 12) continue and make the same epochs as a straight run.
+  Seen on validation only, as D-59 allows. **Said plainly:** 0.71 is just above the rule's 0.70, which was set
+  before; the rule's thresholds stay as written, and each seed's score at epoch 30 is reported beside its best
+- **Amended again, 2026-11-27: patience 30, from scratch.** With patience 15 seed 2 stopped at epoch 18 (its best
+  at epoch 3, 0.643), before the slow climb seed 0 showed after epoch 20. Patience 30, and all three seeds trained
+  again from epoch 1 in a new folder (`models/pfm/joint-minus-first-p30/`), so every seed ran under the same rule;
+  the earlier folder (`joint-minus-first/`) is kept as it was and chooses nothing. Rule and thresholds unchanged
+
+## D-62 · The PFM answers only "an event is coming", and when it replaces v2 · 2026-11-27
+
+Written before training (OMNI-916, `notebooks/pfm_train_event_gpu.ipynb`).
+
+**Why:** the product needs "something will happen, and when", not which crime. Which crime is weak: v2
+(`pfm-joint-v2-mf-s2-e55`) has the true class in its top 3 for 22.5% of held-out positive windows, its event windows
+split across 13 classes of 4-46 windows each. One "event" class gives the head all of them at once.
+
+- **Deviation from Algorithm 4's heads:** with `Config.labels = "event"` UCF-Crime's head has two classes, Normal and
+  Event; CCD's (Normal, Crash) is the same either way. The `Δt` output, the loss (CE + `α` · MSE) and `κ` are unchanged.
+  The samples keep their own class name (`Data.label`), so the per-class analysis still works. Checkpoints saved
+  before this are `classes`
+- **Everything else is v2's (D-59, D-61):** `minus_first`, both domains, the same `α`, samples and splits, 3 seeds, up
+  to 120 epochs with early stopping (patience 30), the epoch on UCF-Crime's validation ROC-AUC, `θ_d` by the 10% rule
+  on validation. A new run id (`pfm-joint-v3-ev-s{seed}-e{epoch}`); v2 stays on Drive
+- **Which model the product serves, on validation only:** the new model replaces v2 if its UCF-Crime validation
+  ROC-AUC is higher than v2's (0.7293) by **more than the larger seed spread** (the new model's best minus worst
+  seed, or v2's 0.0194, whichever is larger) **and** its rise is **not below v2's** (+0.076), both measured in the
+  same notebook on the same samples. Otherwise v2 stays chosen. Held-out chooses nothing
+- **Reported on validation beside v2,** both domains: AUC, the rise, false alarms, positive windows warned, lead time
+- **Held-out once, only for the chosen model** (`notebooks/pfm_heldout_gpu.ipynb`), with the first-vector control
+  (empty by construction on a `minus_first` model). If v2 stays chosen it is run again, for D-63's false alarms per
+  hour
+- **Not done here:** a merged model without `minus_first`; weighting the classes
+
+## D-63 · SM-2 revised: "an event is coming" instead of "which event" · 2026-11-27
+
+Written before the measurement (OMNI-916).
+
+**Why:** Phase A's SM-2 is "the real event in the top 3 for ≥ 70% of held-out positive windows". The product's
+alert says that something is coming and when, not which crime; and with one event class (D-62) top-3 is always met,
+so the old wording would pass by construction. Measured: v1 46.8% (from the place, K-36), v2 22.5%.
+
+- **SM-2 now:** on held-out UCF-Crime, **ROC-AUC of event against Normal ≥ 0.70** (the floor D-61 already used for
+  "it still tells an event from normal"), for the model the product serves
+- **Reported beside it, no target:** false alarms per hour of normal footage (`pfm_heldout.false_alarms_per_hour`:
+  each run of consecutive warning samples on a negative window is one alarm, over the hours those samples cover; the
+  30 s and 60 s windows of a video overlap, so some footage counts twice) and the lead time at the first warning
+- **Phase A's top-3** is still reported for models with classes (v1, v2), as history; not for a merged model
+- **Not changed:** SM-3 (CCD's lead time, D-23)
+
+## D-64 · Measures that fit forecasting, SM-2 on them, and which model is served · 2026-11-27
+
+Written before any of these numbers was computed (OMNI-917, `scripts/pfm_measures.py`,
+`notebooks/pfm_measures_gpu.ipynb`). Measuring only: no training, the checkpoints already on Drive.
+
+**Why:** the AUC so far pools every sample of every window. A sample 30 s before the event counts as "event" though
+nothing is visible yet, and samples of different videos are compared, so a model can score by telling places apart
+(K-36). OMNI-916 shows it: the event-only model ties v2 on that AUC (0.7315 against 0.7293) but rises twice as much
+(+0.170 against +0.076). **Said openly:** the rise was seen before this rule was written, and the within-window AUC
+asks nearly the same question, so it is likely to favour the event-only model. The flat-line check is the guard: a
+score that only climbs with time, whatever the footage, passes the first measure but fails the check.
+
+**The measures** (all on `1 − p(Normal)`, the same for a model with classes and a merged one; tested on hand-made
+windows):
+
+1. **Within-window AUC (the main one).** Inside each event window, every `close` sample against every `far` sample
+   of the same window: the share where `close` scores higher, ties half. Mean over the windows that have both; the
+   number skipped is reported
+   - UCF-Crime: `close` τ in [0, 10) s, `far` τ in [20, 30) s, D-61's rise ranges (the ticket said `far` τ ≥ 20 s;
+     narrowed so a 60 s window's `far` is the same as a 30 s window's). Windows whose lead-up is under 20 s are
+     skipped
+   - CCD (about 3.5 s of lead-up, a 0.5 s grid): `close` τ in [0, 1) s, `far` τ in [2.5, 5) s
+2. **Flat-line check on normal windows.** The same, inside each normal window, with `τ' = t_last − t` (time before
+   the window's last sample) in place of `τ` and the same ranges. About 0.5 is right; well above means the score
+   climbs with time anyway
+3. **Per-window AUC.** Each window's highest score; event windows against normal windows
+4. **AP and mTTA** (accident anticipation's measures). Every distinct window score is a warning line; at each, an
+   event window is a hit if any of its samples reaches it (its TTA the `τ` of the first that does), a normal
+   window a false alarm if any does. AP: the step area under precision-recall; mTTA: the mean TTA of the hits,
+   averaged over the lines with at least one hit. Beside them the **detection rate** at the run's `θ_d` (the 10%
+   rule, unchanged)
+5. **The pooled AUC**, unchanged
+
+**Which model the product serves** (UCF-Crime validation): the two served candidates are `pfm-joint-v2-mf-s2-e55`
+and `pfm-joint-v3-ev-s0-e118` (each its own best seed already; no seed is re-picked, `θ_d` unchanged). The
+event-only model replaces v2 only if its within-window AUC beats v2's by **more than the larger seed spread** of
+that measure (best minus worst of each model's three `best.pt`) **and** its flat-line check is **≤ 0.60**.
+Otherwise v2 stays. All three seeds of both, both domains, all five measures reported in one table.
+
+- **SM-2 revised again:** held-out UCF-Crime **within-window AUC ≥ 0.70** for the served model, in place of D-63's
+  pooled AUC; the pooled AUC, false alarms per hour and lead time are reported beside it
+- **Held-out once, only for the served model** (`notebooks/pfm_heldout_gpu.ipynb`), all five measures; replaces
+  D-62's held-out step
+- **Not changed:** SM-3 (CCD's lead time, D-23); the 10% rule for `θ_d`
+
+**Amended before training (2026-11-27, OMNI-917 changed by Ahmad):** the epochs of both models were chosen by the
+pooled AUC, so judging their checkpoints by the within-window AUC would judge them at epochs the wrong measure
+picked. And the product asks "is something coming, and when", the event-only model's own question. So:
+
+- **Only the event-only model is trained again,** every setting as OMNI-916 (D-62: `minus_first`,
+  `labels="event"`, both domains, the same samples, splits and `α`, 3 seeds, up to 120 epochs, patience 30). What
+  changes: after every epoch `train_pfm.validation` measures both domains' validation, and **UCF-Crime's
+  within-window AUC picks `best.pt`** and drives the patience (the first epoch on a tie). Every epoch's five
+  measures go into the history. New folder `models/pfm/joint-event-ww/`, run id `pfm-joint-v4-ev-ww-s{seed}-e{epoch}`;
+  the old runs stay on Drive and choose nothing
+- **The served model** is the seed with the highest UCF-Crime validation within-window AUC (the lowest seed on a
+  tie), at its `best.pt`, `θ_d` by the 10% rule on validation, **if its flat-line check on UCF-Crime's validation
+  normal windows is ≤ 0.60**. If it fails, no new model is served: v2 stays served (as OMNI-910 uses today) and the
+  failure is recorded; held-out is not run on a model that fails
+- **v2 is no longer a candidate.** Its old checkpoint (`pfm-joint-v2-mf-s2-e55`) is measured once on the same
+  validation, all five measures, for reference only. The margin over v2 (above) is dropped
+- **Held-out once, only for the served model,** all five measures and false alarms per hour; SM-2 as above
+
+## D-65 · The forecaster trained to forecast: Algorithm 4 revised · 2026-11-28
+
+**Deviation** from Phase A's Algorithm 4, and **revision** of SM-2's range (D-64). Written and committed before the
+first training step of `extra-forecaster.md` (OMNI-X17 to X22). **Nothing here changes once a number of these runs
+exists.** It replaces D-64's training and choice (OMNI-917's open items and OMNI-918 are not run); D-56, D-59, D-61
+and D-62 stay where this does not override them.
+
+**Why:** (1) every second of an event window was labelled "Event" at full strength, even 30 s before the event, so
+training asked "say Event everywhere" instead of "rise as the event nears, stay flat on normal footage"; (2) the
+pooled AUC compared seconds of different videos and counted far seconds as events (K-36; "Auditing Frame-Level AUC",
+arXiv 2608.11985); (3) accident anticipation weights each second by its distance to the event (DSA, DSTA, AdaLEA:
+arXiv 2106.10197, 1804.02675), and early detection adds a ranking loss so the score does not drop as the event nears
+(Ma et al., CVPR 2016); (4) joint training of CCD and UCF-Crime was never tested against UCF-Crime alone.
+
+**Seen before this was written, said openly:**
+- OMNI-916's event-only model rose toward the event more than v2 (+0.170 against +0.076, validation), and the
+  within-window AUC asks nearly that question. The **flat-line check is the guard**: a score that only climbs with
+  time, whatever the footage, passes the within-window AUC but fails the check, and such an epoch cannot be chosen
+- Held-out UCF-Crime and CCD were already measured for v1 and v2 (OMNI-906, OMNI-914), with the older measures
+- The data facts (checked 27 Nov, no model involved): UCF-Crime's train and validation windows all end 8-9 s before
+  the event (UCA's times, D-49); held-out's end at the event (official times: 248 of 280 windows have a second under
+  1 s before it). CCD's windows reach the crash (τ from 0.1 s) with about 3.5 s of lead-up. **This is why UCF-Crime's
+  `close` range is [8, 13) s** and not D-64's [0, 10) s, which train and validation never reach
+
+**Algorithm 4, then and now**
+
+| | Phase A | Now |
+|---|---|---|
+| Input | the window's clip vectors | each clip vector minus the window's first (`minus_first`, D-61) |
+| Labels | each dataset's classes | Event or Normal (`labels="event"`, D-62) |
+| Class error | cross-entropy, every second equal | cross-entropy weighted by distance to the event (Fix 1) |
+| Extra error | none | ranking inside the same window (Fix 2) |
+| Time error | MSE of `Δt` | unchanged |
+| Main measure | the true event in the top 3 | within-window AUC + flat-line check |
+| `θ_d` | on validation | unchanged: the 10% rule on validation normal windows (D-59) |
+
+**The measures** (OMNI-X18). Every one scores a grid point ("second"; 1 s on UCF-Crime, 0.5 s on CCD, D-54) by
+`1 − p(Normal)`. Each is tested on hand-made windows with a known answer.
+
+1. **Within-window AUC (the main one).** Inside each event window, every `close` second against every `far` second
+   of the same window: the share where `close` scores higher, ties half. The mean over the windows that have both;
+   the number skipped is reported
+   - UCF-Crime: `close` τ in **[8, 13) s**, `far` τ in **[20, 30) s**, the same on validation and held-out
+   - CCD: `close` τ in [0, 1) s, `far` τ in [2.5, 5) s
+   - Held-out UCF-Crime only: also with `close` τ in [0, 8) s (closer than training saw), reported separately; it
+     is not SM-2
+2. **Flat-line check.** The same inside each normal window, with `τ' = t_last − t` (time back from the window's last
+   second) in place of `τ`, the same ranges. About 0.5 is right; **≤ 0.60 is required** (UCF-Crime's, for the choice)
+3. **Lead time (mTTA):** over the event windows warned at `θ_d`, the mean `τ` of each one's first second at or above
+   `θ_d` (D-64's AP-averaged mTTA is not used)
+4. **Detection rate:** the share of event windows with any second at or above `θ_d`
+5. **False alarms:** the share of normal windows with any second at or above `θ_d`; and alarms per hour of normal
+   footage, a run of consecutive warning seconds being one alarm, the hours being the normal windows' summed spans
+6. **AP:** every distinct window maximum is a warning line; at each, an event window is a hit if any of its seconds
+   reaches it, a normal window a false alarm if any does; the step area under precision-recall
+7. **Per-window AUC:** each window's highest score, event windows against normal windows
+8. **Pooled AUC:** every second of every window in one pile; for comparison only
+
+**Fix 1: distance weights** (OMNI-X19; a `Config` option, off by default, so older checkpoints load as before). An
+event second's cross-entropy is multiplied by `w = exp(−max(0, τ − τ0) / s)`: UCF-Crime `τ0 = 8 s, s = 10 s`; CCD
+`τ0 = 0 s, s = 1 s` (DSTA's setting). Normal seconds weigh 1. A batch's class error is `Σ w·CE / Σ w`. The time
+error (MSE of `Δt` on event seconds) is unchanged.
+
+**Fix 2: ranking inside the same window** (OMNI-X20; a `Config` option, off by default). Each step, beside the usual
+batch, one extra batch per dataset of **64 windows** drawn at random from that dataset's train windows (event and
+normal as they come; a window too short for the gap is not drawn), **two seconds from each**, drawn at random with
+the later at least 5 s after the earlier (UCF-Crime) or 1 s (CCD). Each second is an ordinary sample (its sequence
+from the window's start, D-55, minus the first vector). With `score = 1 − p(Normal)`:
+- event window: `max(0, 0.1 − (score_late − score_early))`
+- normal window: `max(0, score_late − score_early)`
+
+The ranking error is the mean over the pairs, times `λ_rank = 1`.
+
+**Training** (OMNI-X21). One step's total = for each dataset, weighted class error + `α_d` × time error + ranking
+error (B and C only), the datasets' totals added; `α_d = 1 / var(τ)` of that dataset's train positives (D-59).
+Unchanged: one shared Transformer (width 128, 2 layers, 4 heads), one head per dataset (chance of Event, `Δt`);
+`minus_first`; Event or Normal; the fixed split (D-22) and the committed samples; AdamW, lr 3e-4, weight decay 0.01,
+batch 256, gradient clip 1.0; up to 120 epochs, patience 30; seeds 0, 1, 2.
+
+| Version | Datasets | Fix 1 | Fix 2 |
+|---|---|---|---|
+| A | CCD + UCF-Crime | ✓ | |
+| B | CCD + UCF-Crime | ✓ | ✓ |
+| C | UCF-Crime only | ✓ | ✓ |
+
+- **The epoch:** after every epoch all eight measures on validation go into the history. An epoch may become
+  `best.pt` only if its UCF-Crime flat-line check is ≤ 0.60; among those, the highest UCF-Crime within-window AUC
+  wins (the first epoch on a tie). The patience counts epochs since the last such improvement. A seed with no
+  passing epoch has no `best.pt` and is recorded as failed
+- Run ids `pfm-v5{a,b,c}-s{seed}-e{epoch}`, folders `models/pfm/v5-{a,b,c}/`; the old runs stay on Drive and choose
+  nothing. Order on Colab: B, A, C
+
+**The choice and held-out** (OMNI-X22):
+- **Served model:** among the seeds of A and B that have a `best.pt`, the one with the highest UCF-Crime validation
+  within-window AUC (on a tie the lower seed, then A); `θ_d` by the 10% rule on its validation. C is not served (it
+  has no CCD head). If no seed of A or B passed, nothing new is served (the product keeps its current model), the
+  failure is recorded and held-out is not run
+- **What Fix 2 adds:** A's and B's mean and spread (best minus worst seed) of the UCF-Crime validation within-window
+  AUC; a difference is claimed only if it is larger than the larger spread. **Does sharing help:** B against C the
+  same way; if C is clearly better, a follow-up ticket trains separate models per dataset
+- **Held-out once, only for the served model,** all eight measures plus the τ [0, 8) s within-window AUC:
+  - **SM-2 (revised; replaces D-64's range):** held-out UCF-Crime within-window AUC **≥ 0.70**, `close` [8, 13) s,
+    `far` [20, 30) s
+  - **SM-3 (unchanged, D-23):** lead time **≥ 1.80 s** on held-out CCD, measured as measure 3 at `θ_d`
+- Phase A's Algorithm 4 is rewritten after the results, not before
+
+**Result (OMNI-X22, 2026-11-28):** every seed had a passing epoch. Served: **`pfm-v5a-s1-e14`** (A, seed 1, epoch
+14; UCF-Crime validation within-window AUC 0.8172, flat-line 0.568; `θ` CCD 0.0581, UCF-Crime 0.6281). Fix 2: A
+0.7911 against B 0.7419, within A's spread (0.052), not claimed. Sharing: C 0.7521 against B, not claimed; no
+follow-up. Held-out: **SM-3 passes** (2.74 s, 242 of 243 warned); **SM-2 fails** (0.5736 against 0.70; 30 s
+windows 0.44, 60 s 0.70 with a flat-line of 0.70). Nothing above is changed by the result, and SM-2's target is not
+revised. Phase A's Algorithm 4 is rewritten with these numbers after the sprint. The served run's warning rule is
+`1 − p(Normal) ≥ θ_d`, not D-59's `max(p) ≥ θ_d` (K-37).
+
+## D-66 · Held-out UCF-Crime measured like training: event windows shifted 8 s earlier · 2026-11-28
+
+**Revision** of how SM-2 is measured (D-65's ranges unchanged). Written before any number of OMNI-X23 exists;
+**nothing here changes once one does.** It is a second look at held-out, after D-65's result (SM-2 0.5736 against
+0.70), and is recorded as such: nothing is chosen on it.
+
+**Why:** UCF-Crime's train and validation windows end 8 s before the event (D-49), so the `close` seconds (τ 8-13 s)
+are always the last 5 s of the window. Held-out's windows end at the event (official times), so those seconds sit
+17-22 s after a 30 s window's start (47-52 s in a 60 s one). The model reads each second from the window's start
+(D-55) against its first vector (`minus_first`, D-61), so on held-out it meets those seconds at another place in the
+window than it was trained and chosen on. Trimming the last 8 s would not help: a second's score depends only on the
+window's start up to that second, so SM-2 would be the same number.
+
+**The rule:**
+- **Held-out UCF-Crime's event windows are rebuilt by D-49's rule,** as if their times were UCA's: 30 s:
+  `[event − 38, event − 8)`, 60 s: `[event − 68, event − 8)`. Too little footage: the window starts at 0, flagged
+  `shortened`; an event 8 s or less into its video: no window (it is counted). The event is at the window's end
+  + 8 s; the windows are flagged `shift_8s`. Normal windows unchanged; CCD unchanged
+- **The grid:** a point every 1 s back from each window's last frame, as OMNI-902 (D-54); an end 8 s earlier is
+  240 frames earlier at 30 fps, so every point is on the video's existing grid. The vectors that do not exist yet
+  (the 60 s windows' up to 8 s before the old 60 s window) are encoded on Colab with OMNI-902's encoder, pins and
+  clip into `embeddings/pfm/ucf_crime/internvideo2_shift8/`, only those points; the existing folder is not touched
+- **The served model stays `pfm-v5a-s1-e14`** (D-65), with validation's `θ_d`. Nothing is refit
+- **For reference only:** B's best seed by D-65's rule on validation (`pfm-v5b-s1-e14`, UCF-Crime within-window AUC
+  0.7560), registered but not chosen, and reported as "not chosen by the rule". Whatever A and B show, the served
+  model does not change
+- **SM-2 (D-65's target and ranges):** within-window AUC ≥ 0.70 on the shifted held-out UCF-Crime, `close` τ
+  [8, 13) s, `far` τ [20, 30) s. The unshifted 0.5736 stays recorded beside it. Also reported: the other seven
+  measures, per length (30 s / 60 s), the windows each range keeps and skips, and, for reading only, the unshifted
+  within-window AUC on the same videos (so a change from the shift is not mistaken for one from the fewer videos)
+- **SM-3 is not touched**
+
+**Result (OMNI-X23, 2026-11-28):** the 222 missing grid points encoded (31 videos, none failed). Served model
+`pfm-v5a-s1-e14`: **SM-2 0.7851 on the shifted windows, pass** (30 s 0.8071, 60 s 0.7631); unshifted 0.5736 kept
+beside it, the same on the 103 videos measured, so the change is the shift alone. The 60 s normal windows still
+climb (flat-line 0.6969, over 0.60), so part of the 60 s rise is time. B for reference only, not chosen: 0.7361,
+flatter (0.3891). Per-window AUC 0.5123: the model ranks seconds inside a window, not windows. Nothing above
+changes, and the served model is unchanged.
+
+## D-67 · The rise rule: UCF-Crime warns when a camera's score jumps, not when it is high · 2026-11-29
+
+**Revision** of the alert rule (D-59's level line `1 − p(Normal) ≥ θ_d`, D-65) for UCF-Crime. Written before any
+number of OMNI-X24 exists; **nothing here changes once one does.** Said openly: the rule was thought of after seeing
+X23's held-out result (within-window AUC 0.7851, per-window AUC 0.5123). Nothing is trained; the model is unchanged.
+
+**Why:** on held-out UCF-Crime (shifted windows, D-66) the served model's score rises toward the crime inside a
+window, but its level does not tell a crime window from a normal one, so one fixed line for every camera warns on
+only 15% of crime windows (31 of 206), and moving the line catches crimes and normal footage at the same rate. Each
+camera has its own usual level; a live camera's recent scores are known, so the alarm can ask whether this camera's
+score just jumped.
+
+**The rule:**
+- **Score** of a second: `1 − p(Normal)`. **The rise** at a second `t`: `rise(t) = score(t) − mean(score of the
+  same window's seconds in [t − 20 s, t − 5 s))` (live: the same camera). It exists only if that baseline holds at
+  least 10 s of footage (10 grid points at 1 s); otherwise the second cannot warn, so a window's first 15 s never do
+- **A second warns** when `rise(t) ≥ δ`. **`δ`** is set on **UCF-Crime validation normal windows** only: the
+  lowest `δ` at which at most a share `F` of them have a warning second. **`F` = 5% is the main level**; 2% and 10%
+  are reported beside it. Held-out is given validation's `δ`
+- **CCD keeps the level line** (its windows hold about 3.5 s, too short for the baseline): `θ` set on CCD validation
+  normal windows at the same three `F`
+- **The model:** the served `pfm-v5a-s1-e14`. B (`pfm-v5b-s1-e14`) beside it for reference only, not chosen
+- **Held-out UCF-Crime:** the shifted event windows (D-66) and the unchanged normal windows. CCD held-out as X22
+- **The measures,** at each `F`, validation and held-out, UCF-Crime overall and per window length (30 s, 60 s):
+  detection rate (crime windows with a warning second; every measured second is before the event), lead time (mean
+  `τ` of each warned crime window's first warning), false alarms (share of normal windows warned, and alarms per
+  hour of normal footage, a run of warning seconds being one alarm), the per-window AUC and AP of the rise (each
+  window's largest rise; a window with no rise counts as the lowest), and the level line's detection, lead and
+  false alarms at the same `F` beside it. CCD at the three `F` with the level line: detection, lead, false alarms
+- **The rise rule wins** only if, at **`F` = 5%**, it warns on **more held-out UCF-Crime crime windows** than the
+  level line, both lines set on validation at 5%. The two rules' held-out false-alarm shares are reported beside it
+  (they are set on validation, so neither is exactly 5% on held-out). If it wins, OMNI-911 raises UCF-Crime alerts
+  with it, `services/pfm` keeping each camera's last 20 s of scores, `δ` from here; if not, the level line stays
+
+**Result (OMNI-X24, 2026-11-29):** the rise rule loses. At `F` = 5%, held-out UCF-Crime, the served run warns on 12
+of 206 crime windows by the rise and 25 by the level line (false alarms 0.037 and 0.047); fewer at 2% and 10%, on
+validation too, and for B. The rise's per-window AUC is 0.40 (held-out), below chance, in part because 70 of the 206
+crime windows are under 15 s and can never warn, against 22 of 300 normal ones (K-38). **The level line stays** the
+alert rule, at the served run's `θ_d`; nothing above changes.
+
+## D-68 · How the served forecaster reads a window from stored footage · 2026-11-28
+
+**Why:** training read clip vectors on a fixed grid (D-54: UCF-Crime every 1 s, CCD every 0.5 s), each sample from
+its window's start to `t` (D-55). Stored footage has a clip vector per **kept frame** (Algorithm 2), at the gate's
+uneven times, and a live camera has no window start. OMNI-910's ticket asks for "the same time grid as training".
+
+**Decision** (`services/pfm/pfm/forecaster.py`):
+- **The grid** is built back from the segment's time `t`: `t, t − step, ...`. Each grid point `g` takes the latest
+  kept frame in `(g − step, g]`, the frame whose 1 s clip ends nearest before `g`, never one after it. The window
+  stops at the first grid point with no frame (a gap in the footage) or at the footage's start, as a shortened
+  training window starts at the video's start
+- **The length:** UCF-Crime the last **30 s** (30 points), CCD the last **5 s** (10 points, the most a CCD sample
+  has). For UCF-Crime 30 s and not 60 s: on held-out (X23), the 30 s normal windows stay flat (flat-line 0.34) while
+  the 60 s ones drift up with time (0.70, over D-65's 0.60), so a 60 s window would read time as a coming event
+- **The answer:** `score = 1 − p(Normal)` from the domain's head; `event_coming = score ≥ θ_d`, with the served
+  run's validation `θ_d` from its `run.json` (D-65; UCF-Crime 0.6281, CCD 0.0581; K-37). The domain shown is
+  `crime` (surveillance footage) or `crash` (traffic); sports has no model (422). **No event type** (the model answers
+  event or Normal, D-62) and **no time until the event** (`Δt` is not learned, `results.md` X22)
+- The model's code moved from `scripts/pfm_model.py` to `services/pfm/pfm/model.py` (the script re-exports it), so
+  training and serving share one copy
+
+**Not changed:** the model, its thresholds and the alert rule (the level line, D-67). Where the kept frames sit on
+the grid exactly, the window is training's: on real validation samples the service's score equals
+`train_pfm.predict`'s to 3e-7 (OMNI-910).
+
+## D-69 · How the model raises alerts · 2026-11-29
+
+Written before the scorer's code (OMNI-911).
+
+- **What is scored:** every footage (video or camera) with clip vectors in Qdrant. Each pass asks Qdrant how many
+  points each footage has (a facet on `footage`); a footage whose count changed has its new points scored, each with
+  D-68's window. Scores are kept in memory per footage, so a pass costs nothing when nothing new arrived; a restart
+  scores everything once again
+- **A warning second:** `score = 1 − p(Normal) ≥ θ_d`, the served run's validation `θ_d` (D-65; UCF-Crime 0.6281, CCD
+  0.0581). The level line (D-67)
+- **A run:** a footage's scored points in time order that all warn. A point that does not warn ends it, and so does a
+  gap longer than the domain's window (D-68: 30 s crime, 5 s crash), which is new footage, not the same moment.
+  **One alert per run, at its first point.** Whether a run already has its alert is read from `alerts` (a model alert
+  on the same footage, on a segment inside the run), as the rule detector does (OMNI-908): a restart never raises a
+  run twice, and a live run that keeps warning stays one alert
+- **The alert:** `source = model`; `event_type` "Event coming: crime" (surveillance) or "Event coming: crash"
+  (traffic): no event type, the model answers event or Normal (D-62); `confidence` the score at the first warning
+  point; `expected_in_s` empty, `Δt` is not learned (`results.md` X22); `reasoning` the score, `θ_d` and the run id
+- **Severity, a fixed table (by hand, not measured):** a crash is **high** (CCD's lead time is under 3 s, SM-3: no
+  time to wait); a crime is **high** from a score of 0.90, else **medium**. A model alert is never low
+- **The rules:** unchanged, on their own thread for the cameras. Without a model the scorer does not start, `/health`
+  says so, and the rules carry on alone

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  type Alert,
   ApiError,
   type Camera,
   type DashboardHour,
@@ -18,6 +19,7 @@ import {
   getNavRoutes,
   listCameras,
   listDatasets,
+  listAlerts,
   listLiveCameras,
 } from "@/lib/api-client";
 
@@ -31,6 +33,8 @@ const REFRESH_MS = 30_000;
 const PREVIEW_MS = 5_000;
 // The dashboard shows this many cameras; the rest are one click away on the wall.
 const MAX_TILES = 6;
+// The latest unreviewed alerts shown under "Needs a look" (OMNI-909); the rest are on the Alerts page.
+const MAX_ALERTS = 5;
 
 interface Snapshot {
   summary: DashboardSummary;
@@ -39,6 +43,8 @@ interface Snapshot {
   cameras: Camera[];
   live: LiveCamera[];
   coverage: EmbeddingStatus[] | null;
+  // Null for a role without the Alerts screen.
+  alerts: Alert[] | null;
   routes: Set<string>;
   at: Date;
 }
@@ -53,11 +59,12 @@ async function loadSnapshot(): Promise<Snapshot> {
   ]);
   const paths = new Set(routes.map((r) => r.path));
   // Not every role reaches these; the dashboard is still whole without them.
-  const [datasets, coverage] = await Promise.all([
+  const [datasets, coverage, alerts] = await Promise.all([
     paths.has("/datasets") ? listDatasets().catch(() => null) : Promise.resolve(null),
     getEmbeddingStatus({}).catch(() => null),
+    paths.has("/alerts") ? listAlerts({ status: "new", limit: MAX_ALERTS }).catch(() => null) : Promise.resolve(null),
   ]);
-  return { summary, activity, datasets, cameras, live, coverage, routes: paths, at: new Date() };
+  return { summary, activity, datasets, cameras, live, coverage, alerts, routes: paths, at: new Date() };
 }
 
 function useDocumentVisible(): boolean {
@@ -374,7 +381,27 @@ function needsALook(views: CameraView[], canSeeWall: boolean, canSeeCameras: boo
   return items;
 }
 
-function NeedsALook({ items }: { items: Attention[] }) {
+const SEVERITY_TONE: Record<Alert["severity"], string> = {
+  high: "bg-ns-fault",
+  medium: "bg-ns-attention",
+  low: "bg-ns-muted",
+};
+
+// As the Alerts page words it: "A crime may be coming", or the rule's name.
+function alertHeadline(alert: Alert): string {
+  const domain = alert.source === "model" ? alert.event_type.split(":")[1]?.trim() : undefined;
+  return domain ? `A ${domain} may be coming` : alert.event_type.charAt(0).toUpperCase() + alert.event_type.slice(1);
+}
+
+function alertWhere(alert: Alert): string {
+  if (alert.video_id !== null) {
+    const s = Math.floor(alert.timestamp_s ?? 0);
+    return `${alert.video_name ?? `Video ${alert.video_id}`} at ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+  return alert.camera_name ?? `Camera ${alert.camera_id}`;
+}
+
+function NeedsALook({ items, alerts }: { items: Attention[]; alerts: Alert[] | null }) {
   return (
     <section aria-labelledby="attention-title" className="min-w-0 flex-[1_1_300px]">
       <h2 id="attention-title" className="mb-3 text-lg font-semibold">
@@ -400,9 +427,28 @@ function NeedsALook({ items }: { items: Attention[] }) {
             Nothing needs a look. Every enabled camera is live.
           </li>
         )}
-        <li className="px-4 py-3.5 text-sm text-ns-muted">
-          Alerts aren’t switched on yet. When they are, they’ll be listed here first.
-        </li>
+        {alerts?.map((alert) => (
+          <li key={`alert-${alert.id}`} className="border-b border-ns-line px-4 py-3.5">
+            <p className="flex items-center gap-2 font-medium">
+              <span aria-hidden="true" className={`size-2 flex-none rounded-full ${SEVERITY_TONE[alert.severity]}`} />
+              {alertHeadline(alert)}
+            </p>
+            <p className="mt-0.5 ml-4 text-[13px] text-ns-muted">
+              {alertWhere(alert)} · {alert.severity}, raised {timeFormat.format(new Date(alert.raised_at))}
+            </p>
+          </li>
+        ))}
+        {alerts && (
+          <li className="px-4 py-3.5 text-sm">
+            {alerts.length === 0 ? (
+              <span className="text-ns-muted">No alerts waiting for a review.</span>
+            ) : (
+              <Link href="/alerts" className={LINK}>
+                Review alerts
+              </Link>
+            )}
+          </li>
+        )}
       </ul>
     </section>
   );
@@ -576,7 +622,7 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <NeedsALook items={needsALook(views, canSeeWall, canSeeCameras)} />
+        <NeedsALook items={needsALook(views, canSeeWall, canSeeCameras)} alerts={snapshot.alerts} />
       </div>
 
       {canSeeDatasets && datasets && datasets.length > 0 && (

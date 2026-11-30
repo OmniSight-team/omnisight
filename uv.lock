@@ -2295,11 +2295,31 @@ name = "omnisight-pfm"
 version = "0.1.0"
 source = { virtual = "services/pfm" }
 dependencies = [
+    { name = "fastapi" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "omnisight-common" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic-settings" },
+    { name = "sqlalchemy" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
+    { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform != 'darwin'" },
+    { name = "tzdata" },
+    { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "omnisight-common", editable = "services/common" }]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.141.1" },
+    { name = "numpy", specifier = ">=2.0" },
+    { name = "omnisight-common", editable = "services/common" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.5" },
+    { name = "pydantic-settings", specifier = ">=2.15.0" },
+    { name = "sqlalchemy", specifier = ">=2.0.52" },
+    { name = "torch", specifier = ">=2.14.1", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "tzdata", specifier = ">=2026.3" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.52.4" },
+]
 
 [[package]]
 name = "omnisight-query"

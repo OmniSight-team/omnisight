@@ -24,6 +24,13 @@ admitted frame matches a row of `vectors.npz` and every row a frame (the frames 
 CPU encoder instead). A frame or clip that already has a point of the pinned model is left
 alone, so adding the same video twice changes nothing.
 
+`--clip <dataset>/<clip_key>` says which dataset clip the one video added is (OMNI-911), e.g.
+`--clip ccd/<subset>/<id>` or `--clip ucf_crime/<file>`: the video is linked to its `dataset_manifest`
+row before it is extracted, so its vectors carry the clip's domain (a CCD clip is traffic, which the
+forecaster reads with the crash head). Without it an added video is surveillance:
+
+    uv run python scripts/add_from_drive.py 2 --clip ccd/Crash-1500/000123
+
 `--ready <path>` reads another ready folder, e.g. your own Drive's (default
 `G:/My Drive/omnisight/ready`); it works with listing and adding alike:
 
@@ -51,8 +58,8 @@ def _inside(command: str, args: list[str]) -> int:
     if command == "status":
         print(MARK + json.dumps(colab_vectors.status(args)))
         return 0
-    [fingerprint] = args
-    print(MARK + json.dumps(colab_vectors.add_ready(Path(INSIDE) / fingerprint)))
+    fingerprint, *clip = args
+    print(MARK + json.dumps(colab_vectors.add_ready(Path(INSIDE) / fingerprint, clip[0] if clip else None)))
     return 0
 
 
@@ -129,11 +136,11 @@ def _run_inside(*args: str) -> dict:
     raise RuntimeError(f"query did not answer {args[0]}")
 
 
-def add(folder: Path) -> dict:
+def add(folder: Path, clip: str | None = None) -> dict:
     _compose("exec", "-T", "query", "mkdir", "-p", INSIDE, check=True)
     try:
         _compose("cp", str(folder), f"query:{INSIDE}/{folder.name}", check=True, capture_output=True)
-        return _run_inside("add", folder.name)
+        return _run_inside("add", folder.name, *([clip] if clip else []))
     finally:
         _compose("exec", "-T", "query", "rm", "-rf", f"{INSIDE}/{folder.name}", check=False)
 
@@ -142,7 +149,12 @@ def main(argv: list[str]) -> int:
     if "-h" in argv or "--help" in argv:
         print(__doc__)
         return 0
-    root = READY
+    root, clip = READY, None
+    if "--clip" in argv:
+        i = argv.index("--clip")
+        if i + 1 >= len(argv) or "/" not in argv[i + 1]:
+            sys.exit("--clip needs <dataset>/<clip_key>, e.g. --clip ccd/Crash-1500/000123")
+        clip, argv = argv[i + 1], argv[:i] + argv[i + 2:]
     if "--ready" in argv:
         i = argv.index("--ready")
         if i + 1 >= len(argv):
@@ -165,11 +177,13 @@ def main(argv: list[str]) -> int:
         return 0
 
     chosen = choose(argv, folders, states)
+    if clip is not None and len(chosen) != 1:
+        sys.exit(f"--clip is for one video; {len(chosen)} chosen")
     if not chosen:
         print("nothing to add: every ready video is in with both vectors")
     ok = True
     for folder, info in chosen:
-        result = add(folder)
+        result = add(folder, clip)
         line = f"{info['file']} [{folder.name[:12]}]: {result['result']}"
         if result.get("video_id") is not None:
             line += f", video {result['video_id']}"

@@ -16,6 +16,10 @@ from omnisight_common.datasets.windows import (
     NEGATIVE,
     POSITIVE,
     SECOND_INTERVAL,
+    SHORTENED,
+    UCA_MARGIN,
+    UCA_MARGIN_S,
+    UCA_TOO_EARLY,
     UNTIMED,
     Probe,
     derive_ccd,
@@ -24,6 +28,7 @@ from omnisight_common.datasets.windows import (
     read_probes,
     skipped_csv,
     windows_csv,
+    with_decoded,
 )
 from omnisight_common.domain import Domain
 
@@ -65,12 +70,41 @@ def test_positive_window_ends_where_the_event_starts_for_30_and_60_s():
 
 
 def test_too_little_footage_shortens_the_window_and_flags_it():
-    e = ucf("a.mp4", AnnotationSource.UCA, 45.0, 50.0)
-    windows, _ = derive_ucf_crime([e], {"a.mp4": "train"}, probes_for([e]))
+    e = ucf("a.mp4", AnnotationSource.UCF_CRIME_TEMPORAL, 45.0, 50.0)
+    windows, _ = derive_ucf_crime([e], {"a.mp4": "held_out"}, probes_for([e]))
     by_l = {w.nominal_length_s: w for w in windows}
     assert (by_l[30.0].window_start_s, by_l[30.0].shortened) == (15.0, False)
     assert (by_l[60.0].window_start_s, by_l[60.0].window_end_s, by_l[60.0].length_s) == (0.0, 45.0, 45.0)
     assert by_l[60.0].shortened
+
+
+def test_a_uca_timed_window_ends_8_s_before_the_uca_time_and_keeps_its_length():
+    e = ucf("a.mp4", AnnotationSource.UCA, 45.0, 50.0)
+    windows, skipped = derive_ucf_crime([e], {"a.mp4": "train"}, probes_for([e]))
+    by_l = {w.nominal_length_s: w for w in windows}
+    assert skipped == [] and UCA_MARGIN_S == 8.0
+    assert (by_l[30.0].window_start_s, by_l[30.0].window_end_s, by_l[30.0].shortened) == (7.0, 37.0, False)
+    assert (by_l[60.0].window_start_s, by_l[60.0].window_end_s, by_l[60.0].shortened) == (0.0, 37.0, True)
+    assert all(w.margin_s == 8.0 for w in windows)
+    flags = [ln.rsplit(",", 1)[1] for ln in windows_csv(windows).decode().splitlines()[1:]]
+    assert flags == [UCA_MARGIN, f"{SHORTENED};{UCA_MARGIN}"]
+
+
+def test_official_and_ccd_windows_have_no_margin():
+    e = ucf("a.mp4", AnnotationSource.UCF_CRIME_TEMPORAL, 100.0, 120.0)
+    c = crash("000001", 3.2)
+    windows = derive_ucf_crime([e], {"a.mp4": "held_out"}, probes_for([e]))[0]
+    windows += derive_ccd([c], {c.clip_key: "train"}, probes_for([c], 5.0, 10.0))[0]
+    assert [(w.window_end_s, w.margin_s) for w in windows] == [(100.0, 0.0), (100.0, 0.0), (3.2, 0.0)]
+    assert UCA_MARGIN not in windows_csv(windows).decode()
+
+
+@pytest.mark.parametrize("start", [3.0, 8.0])
+def test_a_uca_event_less_than_8_s_in_gets_no_window(start):
+    e = ucf("a.mp4", AnnotationSource.UCA, start, start + 5)
+    windows, skipped = derive_ucf_crime([e], {"a.mp4": "train"}, probes_for([e]))
+    assert windows == []
+    assert [(k.nominal_length_s, k.reason) for k in skipped] == [(30.0, UCA_TOO_EARLY), (60.0, UCA_TOO_EARLY)]
 
 
 def test_second_interval_is_skipped_and_counted_per_length():
@@ -114,6 +148,20 @@ def test_negative_window_in_a_short_video_is_the_whole_video_flagged():
     by_l = {w.nominal_length_s: w for w in windows}
     assert not by_l[30.0].shortened
     assert (by_l[60.0].window_start_s, by_l[60.0].window_end_s, by_l[60.0].shortened) == (0.0, 40.0, True)
+
+
+def test_a_video_that_decodes_fewer_frames_caps_its_negative_windows_and_moves_no_other(tmp_path):
+    normals = [ucf(f"n{i}.mp4", AnnotationSource.NORMAL) for i in range(6)] + [ucf("s.mp4", AnnotationSource.NORMAL)]
+    split = {e.clip_key: "train" for e in normals}
+    probes = probes_for(normals, duration=90.0) | {"videos/s.mp4": Probe(30.0, 740, 24.775)}
+    before = derive_ucf_crime(normals, split, probes)[0]
+    (tmp_path / "d.csv").write_text("video_relpath,frames_decoded\nvideos/s.mp4,740\n", encoding="utf-8")
+    after = derive_ucf_crime(normals, split, with_decoded(probes, tmp_path / "d.csv"))[0]
+    assert [w for w in after if w.clip_key != "s.mp4"] == [w for w in before if w.clip_key != "s.mp4"]
+    capped = [w for w in after if w.clip_key == "s.mp4"]
+    # 740 frames end at 24.6667 s, floored to 24.666: the last frame (739) is the window's last.
+    assert [(w.window_start_s, w.window_end_s, w.shortened) for w in capped] == [(0.0, 24.666, True)] * 2
+    assert with_decoded(probes, tmp_path / "absent.csv") is probes
 
 
 def test_derivation_is_deterministic_and_order_free():
@@ -171,6 +219,7 @@ LOADERS = {"ucf_crime": ucf_crime.load, "ccd": ccd.load}
 def test_rebuilding_gives_the_committed_files_byte_for_byte(dataset):
     lines = (ROOT / "datasets" / "splits" / f"{dataset}.csv").read_text(encoding="utf-8").splitlines()[1:]
     split = {k: s for k, _, s in (ln.split(",") for ln in lines)}
-    windows, skipped = DERIVERS[dataset](LOADERS[dataset](DATA / dataset), split, read_probes(DATA / dataset))
+    probes = with_decoded(read_probes(DATA / dataset), ROOT / "datasets" / "windows" / f"{dataset}_decoded_frames.csv")
+    windows, skipped = DERIVERS[dataset](LOADERS[dataset](DATA / dataset), split, probes)
     assert (ROOT / "datasets" / "windows" / f"{dataset}.csv").read_bytes() == windows_csv(windows)
     assert (ROOT / "datasets" / "windows" / f"{dataset}_skipped.csv").read_bytes() == skipped_csv(skipped)

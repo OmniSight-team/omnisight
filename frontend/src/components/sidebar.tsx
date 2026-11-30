@@ -4,18 +4,20 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { getNavRoutes, type NavRoute } from "@/lib/api-client";
+import { ALERTS_CHANGED, getNavRoutes, getUnreadAlerts, type NavRoute } from "@/lib/api-client";
 import { openShortcuts } from "@/components/keyboard-shortcuts";
 
 // The screens that have a real page so far — everything else on the map is
 // a future slice. This is presentation-only (which links are clickable),
 // not a role/security decision, so it stays local to the sidebar.
-const BUILT_ROUTES = new Set(["/", "/live", "/search", "/cameras", "/videos", "/datasets"]);
+const BUILT_ROUTES = new Set(["/", "/live", "/search", "/alerts", "/cameras", "/videos", "/datasets"]);
 
 // "Night shift" (frontend redesign): the screens an operator watches with, then the ones that set
 // the system up. Which routes a role sees still comes from `GET /nav`; only the grouping and the
 // plainer names are decided here.
-const WATCH = ["/", "/live", "/search", "/videos"];
+const WATCH = ["/", "/live", "/alerts", "/search", "/videos"];
+// The unread badge (OMNI-909): asked this often, and at once after a review on the Alerts page.
+const UNREAD_MS = 15_000;
 const SET_UP = ["/cameras", "/datasets"];
 
 const LABELS: Record<string, string> = {
@@ -33,7 +35,7 @@ function isActive(path: string, pathname: string): boolean {
   return path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
 }
 
-function NavLink({ route, pathname }: { route: NavRoute; pathname: string }) {
+function NavLink({ route, pathname, badge }: { route: NavRoute; pathname: string; badge?: number }) {
   const active = isActive(route.path, pathname);
   return (
     <li>
@@ -46,6 +48,12 @@ function NavLink({ route, pathname }: { route: NavRoute; pathname: string }) {
       >
         <span aria-hidden="true" className={`-ml-2 h-[18px] w-[3px] rounded-sm ${active ? "bg-ns-accent" : "bg-transparent"}`} />
         {label(route)}
+        {badge !== undefined && badge > 0 && (
+          <span className="ml-auto rounded-full bg-ns-accent px-1.5 text-xs leading-5 font-medium text-ns-accent-ink">
+            {badge > 99 ? "99+" : badge}
+            <span className="sr-only"> unread</span>
+          </span>
+        )}
       </Link>
     </li>
   );
@@ -63,6 +71,24 @@ export function Sidebar() {
       });
   }, []);
 
+  const hasAlerts = routes.some((route) => route.path === "/alerts");
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    if (!hasAlerts) return;
+    const ask = () =>
+      getUnreadAlerts()
+        .then(setUnread)
+        .catch(() => {});
+    ask();
+    const timer = window.setInterval(ask, UNREAD_MS);
+    window.addEventListener(ALERTS_CHANGED, ask);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(ALERTS_CHANGED, ask);
+    };
+  }, [hasAlerts]);
+
   const built = (paths: string[]) =>
     paths.map((path) => routes.find((route) => route.path === path)).filter((route) => route !== undefined);
   const watch = built(WATCH);
@@ -79,7 +105,12 @@ export function Sidebar() {
           <p className="mx-3 mb-1.5 text-xs text-ns-muted">Watch</p>
           <ul className="space-y-0.5">
             {watch.map((route) => (
-              <NavLink key={route.path} route={route} pathname={pathname} />
+              <NavLink
+                key={route.path}
+                route={route}
+                pathname={pathname}
+                badge={route.path === "/alerts" ? unread : undefined}
+              />
             ))}
           </ul>
         </>

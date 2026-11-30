@@ -29,6 +29,13 @@ one is fixed, move it to the bottom with the date and the result that shows it.
 | K-30 | SM-1 fails: after D-40 fused is 76.0% against 85%, with no lift on action queries (60.0%, frame only 60.0%). The clip list adds nothing on actions | SM-1, TC-4's pass, the Definition of done, the clip vectors slice 10 trains on | OMNI-713 | Ahmad and the supervisor, before slice 9 pins anything on the clip encoder |
 | K-32 | 7 of the 9 VIRAT videos on the stack have no playback copy: they are MPEG-4 Part 2, which Chrome does not play, so the player stays grey and a search result cannot be watched | FR-4 on the screen (jump to that second), the demo | OMNI-X02 | Before the demo: make the missing playback copies |
 | K-33 (fixed 2026-11-06) | Going back from the player to the Search page showed an empty page: the query, filters and results were not kept. Fixed: the search is kept in the page's URL and runs again on coming back; the player shows *← Search results* when opened from a result. Seen in Chrome: same query, filter and 16 results after the round trip | FR-4 on the screen (D-43) | OMNI-X03 | Ahmad asked for it the same day |
+| K-34 | After restarting several services at once, nginx sent `/api` to **ingestion**: it resolves `query`'s address once, at its own start, and the restarted containers took each other's addresses | Every API call through nginx, until nginx is restarted | OMNI-908 | Any time; until then, restart nginx after restarting `query` |
+| K-35 | CCD's crash and normal clips are told apart from the first half-second, before anything happens, probably by their source (crashes from dashcam videos online, normals from BDD100K), not by what leads to a crash. X16 (OMNI-904's model, full train split): validation AUC 1.0000, and every crash window warned at its first grid point, a lead time of 3.49 s, exactly the ceiling | SM-3 (lead time would measure the source), CCD's SM-2 numbers | OMNI-904, confirmed in X16 | OMNI-906, before SM-3 is claimed |
+| K-36 | UCF-Crime's "something is coming" may also be recognised from the scene, not from a lead-up: the joint PFM's validation AUC is about 0.95 after one epoch and never rises; its warnings come at the start of the window (lead 27.9 s, ceiling 28.4 s), 30-60 s before the event; and its `Δt` is worse than always answering the mean (13.1 against 11.7 s). The softer form of K-35 that D-57 named | SM-3 and TC-5's lead time on UCF-Crime, the "forecasting" claim, D-57's timeline | OMNI-905 | **Confirmed on held-out (OMNI-906):** the first vector alone gives the same AUC (0.921 / 0.918) and lead (23.2 / 23.0 s), and `p(event)` falls slightly as the event nears. Future work (D-57): train without the scene (differences between consecutive vectors, or per-camera normalisation) **OMNI-914:** with the scene removed from the input (D-61) `p(event)` rises toward the event on held-out (+0.055; v1 about -0.04) and CCD goes from 0.44 to 0.99 on crashes, but UCF-Crime's AUC falls to 0.63 and top-3 to 22.5%: most of v1's score was the place |
+| K-37 | OMNI-911's ticket raises a model alert when `max(p) ≥ θ_d` (D-59's rule), but D-65's `θ_d` is fitted on `1 − p(Normal)`. The served run `pfm-v5a-s1-e14` has CCD `θ` = 0.058: for a two-class head `max(p)` is always ≥ 0.5, so that rule would alert on every CCD second. Its `run.json` names the rule (`warning_rule`: `1 - p(Normal) >= theta`). `pfm_heldout.py`'s older lines (cell 3's first line, the figure's CCD lead times) still use D-59's rule; cell 5 and `pfm_measures.py` use D-65's | FR-5 (the alerts), OMNI-910/911 | OMNI-X22 | OMNI-911, before the scorer raises an alert |
+| K-38 | Clip windows cannot test the rise rule fairly (D-67): a crime window is often shortened (too little footage before the event), and one under 15 s can never warn by the rise: 70 of 206 held-out crime windows against 22 of 300 normal ones (validation 52 of 114 against 8 of 240). Normal windows are full length and get more chances to jump, so the rise's per-window AUC is 0.40, below chance. A live camera always has 20 s of history | Whether the rise rule could help on live cameras (OMNI-911 keeps the level line) | OMNI-X24 | After the sprint, if live alerts are measured: the rise on continuous camera scores |
+| K-39 | One lead-up can raise two model alerts: a run of warning seconds ends at the first point under `θ` (D-69), so a short dip splits it. `Shoplifting027`: alerts at 15.6 s and 18.7 s, the dip at 16-17 s (0.52, 0.58 against 0.6281) | An operator sees the same event twice (FR-5, FR-6) | OMNI-911 | Slice 12's cascade, or a run that ends only after a few seconds under `θ` |
+| K-40 | The video player's back link always reads "← Search results", also when the player was opened from an alert (OMNI-909) | Small: the operator goes back to search, not to the alert | OMNI-909 | When the player is next touched: the link follows where it was opened from |
 
 ---
 
@@ -173,6 +180,17 @@ open at 87 and 89 s and closed by 91 s: the closing is at about 89-91 s, a car a
 annotation's box stays on the parked car for the whole 30 s, so 108-111 s is inside the label but shows nothing happening. SM-1's answer
 rule (a frame inside the event) is therefore generous for this type.**
 
+## K-34 · nginx keeps `query`'s old address after a restart
+
+2026-11-23, OMNI-908: after `docker compose restart ingestion consumer consumer-live query`, every call to
+`https://localhost/api/...` answered from ingestion (`/api/openapi.json` listed `/extract/file`, `/workers`...;
+`POST /api/auth/login` 404), while `http://localhost:8000/auth/login` (query's own port) answered 401 as it should.
+nginx's `proxy_pass http://query:8000` resolves the name once, when nginx starts; the restarted containers got new
+addresses and ingestion took query's old one. `docker compose restart nginx` fixed it at once. OMNI-907's single
+restart of `query` did not show it (it kept its address).
+**Fix candidates:** Docker's resolver in nginx (`resolver 127.0.0.11 valid=10s;` and the upstream in a variable,
+so the name is looked up again); or restart nginx whenever `query` or `frontend` is restarted.
+
 ## K-32 · Most VIRAT videos cannot be played in the browser
 
 2026-11-05, found in OMNI-X02's screen check. Video 3230 (`VIRAT_S_040000_06`) gave `MEDIA_ERR_SRC_NOT_SUPPORTED` in
@@ -307,6 +325,11 @@ UCA 42-85% correct, official 62-96%), so the size of the gap is not settled.
 **Fix candidates, for slice 9:** train on official-timed windows only, or weight them up;
 check more UCA windows by eye before trusting them (the sample code redraws with a new
 seed); or move UCA-derived window ends earlier by a margin and measure the effect.
+**2026-11-23 (OMNI-901):** fix applied, D-49: every UCA-timed window ends 8 s before the UCA
+time (official-only training is impossible: every official-timed window is held-out). 182
+UCA events less than 8 s into their video lost their window; 358 per length remain. A fresh
+sample of 15 (`datasets/hand_check/uca_recheck.csv`, seed 901) is drawn and waits for the
+check by eye; this issue closes or stays open on its result.
 
 ## K-19 · A test run left a live worker capturing for a deleted camera
 
