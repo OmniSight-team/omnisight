@@ -44,7 +44,8 @@ def test_batched_scores_equal_one_window_at_a_time(tmp_path):
     for t, i, _ in points:
         window = [p for p in points if t - len(range(30)) < p[0] <= t and (t < 22 or p[0] >= 22)][-30:]
         alone = f.score(np.array([p[2] for p in window]), "ucf_crime")
-        assert got[i] == pytest.approx(alone, abs=1e-5), t
+        assert got[i][0] == pytest.approx(alone, abs=1e-5), t
+        assert got[i][1] >= 0  # softplus: a time ahead is never negative
 
 
 class FakeQdrant:
@@ -83,7 +84,7 @@ class FakeForecaster:
 
     def scores(self, points, serve, ids):
         self.asked += list(ids)
-        return {i: self.score_of[i] for i in ids}
+        return {i: (self.score_of[i], 10.0 + i % 7) for i in ids}  # Δt: any number, per id
 
 
 @pytest.fixture
@@ -133,7 +134,8 @@ def test_one_alert_per_run_at_its_first_point_and_never_twice(camera):
     assert [r.segment_id for r in rows] == [ids[1], ids[4]]
     first = rows[0]
     assert (first.event_type, first.severity, first.source, first.status) == ("Event coming: crime", "medium", "model", "new")
-    assert first.confidence == pytest.approx(0.7) and first.expected_in_s is None and first.video_id is None
+    assert first.confidence == pytest.approx(0.7) and first.video_id is None
+    assert first.expected_in_s == pytest.approx(10.0 + ids[1] % 7)  # the head's Δt at the run's first point
     assert "0.700" in first.reasoning and "0.6000" in first.reasoning and "pfm-test" in first.reasoning
 
     # Nothing new: no scoring, no alert. The live run keeps warning: still one alert. Then a new run.

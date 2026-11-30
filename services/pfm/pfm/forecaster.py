@@ -121,9 +121,11 @@ class Forecaster:
         return float(1.0 - torch.softmax(logits.float(), dim=-1)[0, 0])
 
     @torch.no_grad()
-    def scores(self, points: list[tuple[float, int, list[float]]], serve: Head, ids, batch: int = 256) -> dict[int, float]:
-        """`1 − p(Normal)` at each of `ids`, each with its D-68 window over `points` (`(timestamp_s, id, vector)` of
-        one footage, any order, holding at least each window's span). Windows batched, padded with a mask."""
+    def scores(self, points: list[tuple[float, int, list[float]]], serve: Head, ids,
+               batch: int = 256) -> dict[int, tuple[float, float]]:
+        """`(1 − p(Normal), Δt)` at each of `ids`, each with its D-68 window over `points` (`(timestamp_s, id, vector)`
+        of one footage, any order, holding at least each window's span). Windows batched, padded with a mask.
+        `Δt` is the head's estimate in seconds (OMNI-912; not learned better than the mean, X22)."""
         points = sorted(points, key=lambda p: (p[0], p[1]))
         keyed = [(p[0], p[1]) for p in points]
         times = [p[0] for p in points]
@@ -143,9 +145,9 @@ class Forecaster:
                 w = windows[i]
                 x[row, :len(w)] = [vector[j] for j in w]
                 mask[row, :len(w)] = True
-            logits, _ = self.model(torch.from_numpy(x), torch.from_numpy(mask), serve.head)
+            logits, dt = self.model(torch.from_numpy(x), torch.from_numpy(mask), serve.head)
             p_normal = torch.softmax(logits.float(), dim=-1)[:, 0].numpy()
-            out.update({i: float(1.0 - p) for i, p in zip(part, p_normal)})
+            out.update({i: (float(1.0 - p), float(d)) for i, p, d in zip(part, p_normal, dt.float().numpy())})
         return out
 
     def forecast(self, client: QdrantClient, collection: str, segment_id: int) -> Forecast:

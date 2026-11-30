@@ -63,8 +63,9 @@ ALREADY = text("""
     LIMIT 1
 """)
 RAISE = text("""
-    INSERT INTO alerts (camera_id, video_id, segment_id, event_type, confidence, severity, source, reasoning)
-    VALUES (:camera, :video, :segment, :event_type, :confidence, :severity, 'model', :reason)
+    INSERT INTO alerts (camera_id, video_id, segment_id, event_type, confidence, expected_in_s, severity, source,
+                        reasoning)
+    VALUES (:camera, :video, :segment, :event_type, :confidence, :expected, :severity, 'model', :reason)
     RETURNING id
 """)
 EPS = 1e-6
@@ -77,7 +78,8 @@ class Scorer:
     collection: str
     forecaster: Forecaster
     counts: dict[str, int] = field(default_factory=dict)
-    scored: dict[str, dict[int, tuple[float, float]]] = field(default_factory=dict)  # footage → id → (t, score)
+    # footage → id → (t, score, Δt)
+    scored: dict[str, dict[int, tuple[float, float, float]]] = field(default_factory=dict)
     raised: int = 0
     last_pass_at: float | None = None
     last_error: str | None = None
@@ -113,12 +115,12 @@ class Scorer:
         got = self.forecaster.scores([(float(p.payload["timestamp_s"]), int(p.id), p.vector) for p in span], serve,
                                      [int(p.id) for p in new])
         at = {int(p.id): float(p.payload["timestamp_s"]) for p in new}
-        mine.update({i: (at[i], s) for i, s in got.items()})
+        mine.update({i: (at[i], s, dt) for i, (s, dt) in got.items()})
 
     def _raise(self, conn, footage: str, serve: Head, theta: float) -> list[int]:
         kind, _, number = footage.partition(":")
         ids = {"video": int(number) if kind == "video" else None, "camera": int(number) if kind == "camera" else None}
-        points = [(t, i, s) for i, (t, s) in self.scored[footage].items()]
+        points = [(t, i, s) for i, (t, s, _) in self.scored[footage].items()]
         raised = []
         for run in warning_runs(points, theta, serve.window_s):
             seen = {**ids, "start": run.first_t - EPS, "end": run.last_t + EPS}
@@ -126,8 +128,9 @@ class Scorer:
                 continue
             alert = conn.execute(RAISE, {
                 **ids, "segment": run.first_id, "event_type": f"Event coming: {serve.event}",
-                "confidence": run.score, "severity": severity(serve.event, run.score),
-                "reason": f"1 − p(Normal) {run.score:.3f} ≥ θ {theta:.4f} ({self.forecaster.run_id})",
+                "confidence": run.score, "expected": self.scored[footage][run.first_id][2], "severity": severity(serve.event, run.score),
+                "reason": f"1 − p(Normal) {run.score:.3f} ≥ θ {theta:.4f}, Δt {self.scored[footage][run.first_id][2]:.1f} s "
+                          f"({self.forecaster.run_id})",
             }).scalar_one()
             raised.append(alert)
             log.info("model alert %s: %s, %s coming, score %.3f", alert, footage, serve.event, run.score)

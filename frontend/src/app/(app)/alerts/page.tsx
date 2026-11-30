@@ -103,12 +103,60 @@ function where(alert: Alert): { kind: string; name: string; moment: string | nul
   };
 }
 
-// Why, in words. The forecaster's score as a share; its exact numbers stay in the tooltip.
+// Why, in words, for a rule alert. A forecaster alert shows ForecastLine instead.
 function why(alert: Alert): string | null {
-  if (alert.source === "model" && alert.confidence !== null) {
-    return `Forecaster score ${Math.round(alert.confidence * 100)}%`;
-  }
-  return alert.reasoning;
+  return alert.source === "model" ? null : alert.reasoning;
+}
+
+// The forecaster's threshold θ is in the reasoning the scorer wrote ("… ≥ θ 0.6281, Δt 12.3 s (run)").
+function thetaOf(alert: Alert): number | null {
+  const found = alert.reasoning?.match(/θ\s*([0-9.]+)/);
+  return found ? Number(found[1]) : null;
+}
+
+// OMNI-912: "expected in about N s" (an estimate: the model's Δt is not better than the mean, X22) and the score
+// as a bar with a tick at θ. The raw numbers are on hover.
+function ForecastLine({ alert }: { alert: Alert }) {
+  if (alert.confidence === null) return null;
+  const theta = thetaOf(alert);
+  const score = Math.min(1, Math.max(0, alert.confidence));
+  const seconds = alert.expected_in_s !== null ? Math.max(1, Math.round(alert.expected_in_s)) : null;
+  return (
+    <div className="space-y-1.5" title={alert.reasoning ?? undefined}>
+      <p className="text-[13px] text-ns-soft">
+        {seconds !== null ? (
+          <>
+            Expected in about {seconds} s <span className="text-ns-muted">(estimate)</span>
+          </>
+        ) : (
+          <span className="text-ns-muted">No time estimate</span>
+        )}
+      </p>
+      <div className="flex items-center gap-2 text-[13px] text-ns-muted">
+        <span>Score</span>
+        <div
+          role="meter"
+          aria-label="Forecaster score"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(score * 100)}
+          className="relative h-2 w-40 rounded-full bg-ns-raised"
+        >
+          <div className="h-full rounded-full bg-ns-attention" style={{ width: `${score * 100}%` }} />
+          {theta !== null && (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 h-3 w-0.5 bg-ns-text"
+              style={{ left: `${Math.min(1, theta) * 100}%` }}
+            />
+          )}
+        </div>
+        <span>
+          {Math.round(score * 100)}%{theta !== null && ` · threshold ${Math.round(theta * 100)}%`}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 function message(err: unknown, fallback: string): string {
@@ -242,6 +290,7 @@ function AlertCard({
             {place.name}
             {place.moment && <span className="text-ns-muted"> {place.moment}</span>}
           </p>
+          {alert.source === "model" && <ForecastLine alert={alert} />}
           {reason && (
             <p className="text-[13px] text-ns-muted" title={alert.reasoning ?? undefined}>
               {reason}
@@ -315,6 +364,7 @@ export default function AlertsPage() {
   const [cameraId, setCameraId] = useState("");
   const [severity, setSeverity] = useState<AlertSeverity | "">("");
   const [source, setSource] = useState<AlertSource | "">("");
+  const [sort, setSort] = useState<"newest" | "soonest">("newest");
   const filtered = cameraId !== "" || severity !== "" || source !== "";
 
   const [opened, setOpened] = useState<Alert | null>(null);
@@ -327,6 +377,7 @@ export default function AlertsPage() {
     if (cameraId) filters.camera_id = Number(cameraId);
     if (severity) filters.severity = severity;
     if (source) filters.source = source;
+    filters.sort = sort;
     listAlerts(filters)
       .then((rows) => {
         setAlerts(rows);
@@ -337,7 +388,7 @@ export default function AlertsPage() {
     getUnreadAlerts()
       .then(setUnread)
       .catch(() => {});
-  }, [status, cameraId, severity, source]);
+  }, [status, cameraId, severity, source, sort]);
 
   useEffect(() => {
     if (!visible) return;
@@ -481,6 +532,13 @@ export default function AlertsPage() {
               { value: "rule", label: "Rules" },
             ]}
           />
+          <label className="flex items-center gap-2">
+            <span className="text-ns-muted">Sort</span>
+            <select value={sort} onChange={(event) => setSort(event.target.value as "newest" | "soonest")} className={CONTROL}>
+              <option value="newest">Newest</option>
+              <option value="soonest">Soonest expected</option>
+            </select>
+          </label>
           {filtered && (
             <button type="button" onClick={clearFilters} className="rounded text-ns-accent outline-none hover:text-ns-accent-hover hover:underline focus-visible:ring-2 focus-visible:ring-ns-accent">
               Clear filters

@@ -738,6 +738,7 @@ export interface AlertFilters {
   camera_id?: number;
   severity?: AlertSeverity;
   source?: AlertSource;
+  sort?: "newest" | "soonest";
   limit?: number;
 }
 
