@@ -123,14 +123,14 @@ def ensure_playback(path: str) -> dict:
     return resp.json()
 
 
-def start_worker(camera_id: int, rtsp_url: str) -> dict:
+def start_worker(camera_id: int, rtsp_url: str, watch_only: bool = False) -> dict:
     """Ask ingestion to start capturing a camera (OMNI-312). Returns
     `{ok, worker_id, status, error, already_running}`; the request waits for the
     stream's first frame, so it gets its own, longer, timeout."""
     try:
         resp = httpx.post(
             f"{settings.ingestion_base_url}/workers/start",
-            json={"camera_id": camera_id, "rtsp_url": rtsp_url},
+            json={"camera_id": camera_id, "rtsp_url": rtsp_url, **({"watch_only": True} if watch_only else {})},
             timeout=settings.ingestion_worker_start_timeout_s,
         )
         resp.raise_for_status()

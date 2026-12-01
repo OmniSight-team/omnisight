@@ -17,7 +17,7 @@ const BUILT_ROUTES = new Set(["/", "/live", "/search", "/alerts", "/cameras", "/
 // plainer names are decided here.
 const WATCH = ["/", "/live", "/alerts", "/search", "/videos"];
 // The unread badge (OMNI-909): asked this often, and at once after a review on the Alerts page.
-const UNREAD_MS = 15_000;
+const UNREAD_MS = 2_000;
 const SET_UP = ["/cameras", "/datasets"];
 
 const LABELS: Record<string, string> = {

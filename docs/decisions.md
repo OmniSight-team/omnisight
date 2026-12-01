@@ -1904,3 +1904,28 @@ Written before the scorer's code (OMNI-911).
   time to wait); a crime is **high** from a score of 0.90, else **medium**. A model alert is never low
 - **The rules:** unchanged, on their own thread for the cameras. Without a model the scorer does not start, `/health`
   says so, and the rules carry on alone
+
+## D-70 · Live replay: a stored clip played as a camera · 2026-12-01
+
+OMNI-919, for the meeting of Wed 2 Dec. **Not a Phase A algorithm; a demonstration path** until a GPU makes clip
+vectors live (OMNI-X04).
+
+- **What it is:** a held-out clip streamed into MediaMTX as a camera at real speed, and its **stored** clip vectors
+  (made on Colab) fed to the forecaster second by second in step with that stream. At stream time `t` only the vectors
+  with `timestamp_s ≤ t` are read. The model, `θ_d`, D-68's window and D-69's runs are the scorer's (`pfm.scorer`
+  functions reused); the alert is the same row, for the **replay camera** (`camera_id`, no `video_id`), pointing at the
+  clip's frame
+- **Watch-only (Ahmad, 1 Dec):** a replay camera is shown, not ingested. `ingestion`'s worker has a `watch_only`
+  mode (`/workers/start` takes `watch_only`, default false): it writes the camera's preview and nothing else, so no
+  frame reaches the gate, the disk, the embedding queue, the AI workers or Qdrant. Real cameras are unchanged. A
+  replay camera never gets `capture_enabled`, so the resume check cannot turn it into a normal worker. Why: the first
+  version captured it normally, and its frames filled the embedding queue and stalled the CPU
+- **Said openly:** the camera is in the group **Replay**, its location reads "Replay: vectors computed in advance on
+  Colab", its tile has a "Replay" label, and the alert's reasoning ends with the same words
+- **The held first frame:** the stream starts with the clip's first frame held for 10 s (`tpad`), so the camera is
+  already on the wall when the clip begins. The clock of the replay starts when the stream reaches the
+  clip (ffmpeg's progress, every 0.2 s)
+- **Rules off on a replay camera:** `sustained_motion_s` 3600 and no active hours, so only the model raises alerts on it
+- **Wall and Alerts polling every 2 s** while visible (the sidebar badge too), was 15 s: the alert shows within about 2 s
+- **Not changed:** the scorer on stored videos (the same clips still carry their OMNI-911 alerts on the video); a real
+  camera still gets no clip vectors on this laptop

@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ApiError, fetchCameraPreview, type LiveCamera, type LiveState, listLiveCameras } from "@/lib/api-client";
+import {
+  type Alert,
+  ApiError,
+  fetchCameraPreview,
+  type LiveCamera,
+  type LiveState,
+  listAlerts,
+  listLiveCameras,
+} from "@/lib/api-client";
 
 import { CameraViewer } from "./camera-viewer";
 import { arrange, loadWallSettings, pinTo, saveWallSettings, unpin } from "./wall-settings";
@@ -28,6 +36,17 @@ const PREVIEW_POLL_MS = 1000;
 // calls a camera frozen 3 s after its last frame (OMNI-504), so a tile says so
 // within about five seconds.
 const CAMERAS_POLL_MS = 2000;
+// How often the model's unreviewed alerts are asked for (OMNI-919): an alert shows on its camera's tile within about
+// two seconds of being raised.
+const ALERTS_POLL_MS = 2000;
+// The group a replay camera is in (scripts/live_replay.py): a stored clip played as a camera, its vectors made in advance.
+const REPLAY_GROUP = "Replay";
+
+// "Event coming: crash" -> "A crash may be coming".
+function comingText(alert: Alert): string {
+  const what = alert.event_type.split(":").pop()?.trim() || "event";
+  return `${/^[aeiou]/i.test(what) ? "An" : "A"} ${what} may be coming`;
+}
 const ALL_GROUPS = "";
 
 function isLayout(value: number | null): value is Layout {
@@ -222,12 +241,15 @@ function CameraTile({
   visible,
   now,
   onOpen,
+  alert,
   pin,
 }: {
   camera: LiveCamera;
   visible: boolean;
   now: number;
   onOpen: () => void;
+  // The camera's newest unreviewed model alert, if any (OMNI-919).
+  alert: Alert | undefined;
   pin: Omit<React.ComponentProps<typeof PinControl>, "name">;
 }) {
   const [src, setSrc] = useState<string | null>(null);
@@ -364,7 +386,31 @@ function CameraTile({
           </span>
         )}
 
+        {camera.group_name === REPLAY_GROUP && (
+          <span
+            className="absolute left-2 top-8 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-black"
+            title="A stored clip played as a camera; its vectors were computed in advance on Colab"
+          >
+            Replay
+          </span>
+        )}
+
         <PinControl name={camera.name} {...pin} />
+
+        {alert && (
+          <div
+            role="alert"
+            className={`absolute inset-x-2 bottom-2 rounded-md px-3 py-2 text-sm font-semibold text-white shadow-lg ${
+              alert.severity === "high" ? "bg-red-600" : "bg-amber-600"
+            }`}
+          >
+            {comingText(alert)}
+            <span className="ml-2 text-xs font-normal opacity-90">
+              {alert.expected_in_s !== null ? `in about ${Math.max(1, Math.round(alert.expected_in_s))} s · ` : ""}
+              score {alert.confidence !== null ? `${Math.round(alert.confidence * 100)}%` : "—"}
+            </span>
+          </div>
+        )}
 
         {notLive && src && (
           <span className="absolute bottom-2 left-2 right-2 truncate rounded-md bg-black/70 px-2 py-1 text-[11px] text-zinc-100">
@@ -418,6 +464,30 @@ export default function LiveMonitoringPage() {
     }
     load();
     const timer = setInterval(load, CAMERAS_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [visible]);
+
+  // The model's unreviewed alerts by camera, newest first (OMNI-919).
+  const [alertsByCamera, setAlertsByCamera] = useState<Record<number, Alert>>({});
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    async function load() {
+      try {
+        const rows = await listAlerts({ status: "new", source: "model", limit: 100 });
+        if (cancelled) return;
+        const next: Record<number, Alert> = {};
+        for (const row of rows) if (row.camera_id !== null && !(row.camera_id in next)) next[row.camera_id] = row;
+        setAlertsByCamera(next);
+      } catch {
+        // The wall keeps its last answer; the cameras' own poll shows a failure.
+      }
+    }
+    load();
+    const timer = setInterval(load, ALERTS_POLL_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
@@ -533,6 +603,7 @@ export default function LiveMonitoringPage() {
               visible={visible && enlarged === null}
               now={now}
               onOpen={() => setEnlarged(camera.camera_id)}
+              alert={alertsByCamera[camera.camera_id]}
               pin={{
                 pinnedSlot: pins[String(camera.camera_id)],
                 pageStart: current * tilesPerPage,

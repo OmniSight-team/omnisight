@@ -113,6 +113,8 @@ class PlaybackResponse(BaseModel):
 class WorkerStartRequest(BaseModel):
     camera_id: int
     rtsp_url: str
+    # OMNI-919: show the camera (its preview) without ingesting it: no gate, no stored frames, no embedding.
+    watch_only: bool = False
 
 
 class WorkerStartResponse(BaseModel):

@@ -41,10 +41,35 @@ Where to see them: `docs/results.md`. Be ready to say why SM-2 is two numbers: t
 follow position in the window more than the coming event (D-66); and that the Phase A targets were our own
 choices.
 
+## 5. Live replay: the alert while it plays (OMNI-919)
+
+Say it first: **the vectors of these two clips were computed in advance on Colab; the laptop has no GPU.** Each clip
+plays as a camera at real speed and its vectors are fed to the model second by second in step with it; with a GPU
+(OMNI-X04) they would be made live and the rest is the same.
+
+Open **Live Monitoring**, group **Replay** (or the Alerts page, in a second window). From the repo folder, with the stack up:
+
+```
+uv run python scripts/live_replay.py 3246 --camera "Demo · crash (replay)"
+uv run python scripts/live_replay.py 3247 --camera "Demo · shoplifting (replay)"
+```
+
+About a minute each. The tile appears with a held picture for 10 s, then the clip plays. In stream seconds: the
+crash alert comes at **2.0 s**, the crash at 4.6 s (2.6 s before); the shoplifting alerts at **16 s** and **19 s**, the
+event at 36 s. The tile shows "A crash may be coming" with the expected time and score; the Alerts page and the badge
+follow within 2 s.
+
+The script checks, before and after, that the embedding queue is 0, the vector counts and a search probe are
+unchanged and the AI workers are idle (a replay is watch-only: nothing is ingested).
+
+To run again: `uv run python scripts/live_replay.py --reset` (deletes the replay cameras' alerts), then the command.
+If `mediamtx` was started before this change: `docker compose restart mediamtx` once.
+
 ## If something goes wrong
 
 - No model alerts: `docker compose logs pfm`; `/health` on `pfm` says whether the model loaded.
 - Alerts page empty: the **To review** tab shows only new ones; try **All**.
+- Replay: "no clip vectors" means the video id is wrong (the two ids are 3246 and 3247); a tile that stays "Stopped" or no alert: `docker compose logs pfm ingestion mediamtx`.
 
 ---
 
