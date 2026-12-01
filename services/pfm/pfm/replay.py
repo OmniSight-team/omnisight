@@ -149,7 +149,9 @@ def main(argv: list[str]) -> int:
         return 1
     print(f"REPLAY_READY video={args.video_id} camera={args.camera_id} last_point={end:.1f}", flush=True)
     if not args.now:
-        sys.stdin.readline()  # "go": the stream has reached the clip's first second
+        if sys.stdin.readline().strip() != "go":  # "go": the stream has reached the clip's first second
+            print("REPLAY_CANCELLED: no go before stdin closed", flush=True)
+            return 2  # an interrupted run must not play its vectors on its own
     replay.run(args.tick, end)
     return 0
 

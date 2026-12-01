@@ -1926,6 +1926,16 @@ vectors live (OMNI-X04).
   already on the wall when the clip begins. The clock of the replay starts when the stream reaches the
   clip (ffmpeg's progress, every 0.2 s)
 - **Rules off on a replay camera:** `sustained_motion_s` 3600 and no active hours, so only the model raises alerts on it
+- **The wall plays a replay camera as video (Ahmad, 1 Dec):** the wall's tiles are stills fetched once a second, which
+  made the clip look cut. A replay tile shows MediaMTX's HLS player (low-latency, about 1 s behind) in an iframe,
+  through nginx at `/replay-stream/replay<video id>/`, which passes on only paths `replay<number>`; real cameras stay
+  stills and are not reachable that way. The forecaster waits `--delay` s (default 1) after the clip starts to match
+  the player. `--wait` does the slow setup and starts the camera on Enter
+- **A new stream path for every run (`replay<video>_<run>`):** MediaMTX gives each HLS player a session cookie tied to the
+  stream's muxer. A player left open from an earlier run kept its old session and got 401 on every playlist reload
+  ("network error, status 401"). A fresh path gives a fresh session; the camera's location names the path, so the
+  wall's player reloads. One camera per clip (found by `replay<video>_`), whatever name is typed; a run stops its
+  worker and its publisher however it ends, and starts by clearing any left over (`--delete` removes every replay camera)
 - **Wall and Alerts polling every 2 s** while visible (the sidebar badge too), was 15 s: the alert shows within about 2 s
 - **Not changed:** the scorer on stored videos (the same clips still carry their OMNI-911 alerts on the video); a real
   camera still gets no clip vectors on this laptop

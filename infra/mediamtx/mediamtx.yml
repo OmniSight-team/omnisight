@@ -45,5 +45,5 @@ paths:
     runOnInit: ffmpeg -re -stream_loop -1 -i /clips/clip5.mp4 -c copy -f rtsp rtsp://localhost:$RTSP_PORT/$MTX_PATH
     runOnInitRestart: yes
   # OMNI-919: live replay (scripts/live_replay.py) publishes a stored clip to replay<video id>; no source, no loop.
-  '~^replay[0-9]+$':
+  '~^replay[0-9]+(_[0-9]+)?$':
     source: publisher

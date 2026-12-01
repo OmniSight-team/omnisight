@@ -62,6 +62,9 @@ follow within 2 s.
 The script checks, before and after, that the embedding queue is 0, the vector counts and a search probe are
 unchanged and the AI workers are idle (a replay is watch-only: nothing is ingested).
 
+Add `--wait` to load the model first and start the camera with Enter (the camera shows a held picture for 15 s first, so the wall can load its player; `--lead` changes it). The
+replay tile plays as video.
+
 To run again: `uv run python scripts/live_replay.py --reset` (deletes the replay cameras' alerts), then the command.
 If `mediamtx` was started before this change: `docker compose restart mediamtx` once.
 

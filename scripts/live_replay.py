@@ -6,6 +6,7 @@ at real speed and feeds its stored vectors to the forecaster in step with the st
 on screen **before** the crash or the crime, as it will with a GPU making the vectors live. The camera says so on
 screen: "Replay: vectors computed in advance on Colab".
 
+    uv run python scripts/live_replay.py 5 --camera "..." --wait   # slow setup first, then Enter starts the camera
     docker compose up -d                                  # the stack; mediamtx recreated once for the replay path
     uv run python scripts/live_replay.py 5 --camera "Demo · crash (replay)"       # video id 5, once, no loop
     uv run python scripts/live_replay.py --reset          # delete the replay alerts, to run again
@@ -17,7 +18,7 @@ What it does, in order:
 1. **Camera:** creates or reuses the camera with that name (group "Replay", stream `rtsp://mediamtx:8554/replay<id>`);
    its rule detector is off (sustained motion 3600 s), so only the model raises alerts on it. Real cameras are untouched.
 2. **Stream:** the clip is copied into `mediamtx` and published with `ffmpeg` at real speed, once. It starts with a
-   still of the clip's first frame for `--lead` seconds (default 10), so the camera is already being captured when the
+   still of the clip's first frame for `--lead` seconds (default 15), so the camera is already being captured when the
    clip begins; the clip's own clock starts after the still.
 3. **Capture:** `ingestion` starts capturing the camera, so it shows on the wall like any camera.
 4. **Replay:** `python -m pfm.replay` in the `pfm` service waits for the clip's first second, then every second `t`
@@ -65,7 +66,7 @@ def _handle(command: str, args: list[str]) -> dict:
 
     with SessionLocal() as db:
         if command == "prepare":
-            video_id, name = int(args[0]), args[1]
+            video_id, name, run = int(args[0]), args[1], args[2]
             video = db.get(Video, video_id)
             if video is None:
                 return say(problem=f"no video {video_id}")
@@ -77,22 +78,34 @@ def _handle(command: str, args: list[str]) -> dict:
             if not page:
                 return say(problem=f"video {video_id} has no clip vectors: add it with add_from_drive.py --clip")
             domain = Domain(page[0].payload["domain"])
-            url = f"rtsp://mediamtx:8554/{PATH_PREFIX}{video_id}"
-            camera = db.scalars(select(Camera).where(Camera.name == name)).first()
+            # A new stream path for every run (`replay<video>_<run>`): the wall's player and MediaMTX's HLS session are
+            # then new too. A player left open from an earlier run kept its old session and got 401 on every reload.
+            stream = f"{PATH_PREFIX}{video_id}_{run}"
+            url = f"rtsp://mediamtx:8554/{stream}"
+            # One replay camera per clip: found by its stream's start, so a different name (or a typo) never makes a
+            # second camera for the same clip; the name given then renames it.
+            mine = f"rtsp://mediamtx:8554/{PATH_PREFIX}{video_id}\\_%"
+            camera = db.scalars(select(Camera).where(Camera.rtsp_url.like(mine, escape="\\"), Camera.group_name == GROUP)
+                                .order_by(Camera.id)).first()
+            if camera is None:
+                camera = db.scalars(select(Camera).where(Camera.name == name)).first()
+            if camera is not None and camera.group_name == GROUP:
+                camera.name = name
             if camera is None:
                 camera = Camera(name=name, rtsp_url=url, location=LOCATION, group_name=GROUP, domain=domain,
                                 status=CameraStatus.REGISTERED)
                 db.add(camera)
             elif camera.group_name != GROUP:
                 return say(problem=f"camera {name!r} exists and is not a replay camera: pick another name")
-            camera.rtsp_url, camera.location, camera.domain = url, LOCATION, domain
+            # The location names the stream, which the wall plays as video (`replay<video id>`).
+            camera.rtsp_url, camera.location, camera.domain = url, f"{LOCATION} ({stream})", domain
             # The rule detector is off for it: only the model raises alerts on a replay.
             camera.sustained_motion_s, camera.active_from, camera.active_until = 3600.0, None, None
             if camera.status == CameraStatus.DISABLED:
                 camera.status = CameraStatus.REGISTERED
             db.commit()
             return say(camera_id=camera.id, path=video.path, filename=video.filename, duration_s=video.duration_s,
-                       rtsp_path=f"{PATH_PREFIX}{video_id}", rtsp_url=url, domain=domain.value)
+                       rtsp_path=stream, rtsp_url=url, domain=domain.value)
 
         if command == "start":
             camera = db.get(Camera, int(args[0]))
@@ -129,6 +142,24 @@ def _handle(command: str, args: list[str]) -> dict:
             stored = db.scalar(select(func.count()).select_from(Segment).where(Segment.camera_id.in_(ids))) if ids else 0
             return say(vectors=out, nearest=probe, replay_segments=stored)
 
+        if command == "delete":
+            from sqlalchemy import text
+
+            ids = list(db.scalars(select(Camera.id).where(Camera.group_name == GROUP)).all())
+            for camera_id in ids:
+                try:
+                    ingestion_client.stop_worker(camera_id)
+                except Exception:  # no worker, or ingestion down: the rows go anyway
+                    pass
+            gone = 0
+            if ids:
+                gone = len(db.execute(delete(Alert).where(Alert.camera_id.in_(ids)).returning(Alert.id)).all())
+                for table in ("camera_stats", "segments"):  # a replay stores no frames; stats only if reported
+                    db.execute(text(f"delete from {table} where camera_id = any(:ids)"), {"ids": ids})
+                db.execute(text("delete from cameras where id = any(:ids)"), {"ids": ids})
+            db.commit()
+            return say(cameras=len(ids), alerts=gone)
+
         if command == "reset":
             ids = db.scalars(select(Camera.id).where(Camera.group_name == GROUP)).all()
             gone = db.execute(delete(Alert).where(Alert.camera_id.in_(ids)).returning(Alert.id)).all() if ids else []
@@ -154,6 +185,7 @@ def _session() -> int:
 
 
 def _compose(*args: str, **kwargs) -> subprocess.CompletedProcess:
+    kwargs.setdefault("stdin", subprocess.DEVNULL)  # never read the terminal: `--wait` needs the Enter
     return subprocess.run(["docker", "compose", *args], **kwargs)
 
 
@@ -233,23 +265,41 @@ def _ffmpeg_command(file: str, rtsp_path: str, lead_s: float) -> list[str]:
     ]
 
 
-def replay(video_id: int, name: str, lead_s: float, tick_s: float, keep: bool) -> int:
+def replay(video_id: int, name: str, lead_s: float, tick_s: float, keep: bool, wait: bool = False,
+           delay_s: float = 0.0) -> int:
     query = Query()
+    held: dict = {}
     try:
-        return _replay(query, video_id, name, lead_s, tick_s, keep)
+        return _replay(query, video_id, name, lead_s, tick_s, keep, wait, delay_s, held)
     finally:
+        # However the run ends (an error, Ctrl-C), no worker is left reconnecting to a stream that is gone, and no
+        # publisher is left on the path.
+        if held.get("camera_id") is not None and not keep:
+            try:
+                query.ask("stop", str(held["camera_id"]))
+            except Exception:
+                pass
+        if held.get("rtsp_path"):
+            _compose("exec", "-T", "mediamtx", "pkill", "-f", f"8554/{held['rtsp_path']}",
+                     check=False, capture_output=True)
         query.close()
 
 
-def _replay(query: Query, video_id: int, name: str, lead_s: float, tick_s: float, keep: bool) -> int:
+def _replay(query: Query, video_id: int, name: str, lead_s: float, tick_s: float, keep: bool, wait: bool,
+            delay_s: float = 0.0, held: dict | None = None) -> int:
+    held = held if held is not None else {}
     before = _snapshot(query)
     print(f"before: embed queue {before['embed_queue']}, ai-workers {before['ai_workers_cpu']}% CPU, "
           f"vectors {before['vectors']}")
-    prep = query.ask("prepare", str(video_id), name)
+    prep = query.ask("prepare", str(video_id), name, str(int(time.time()) % 1_000_000))
     if prep.get("problem"):
         print(prep["problem"])
         return 1
     camera_id, rtsp_path = prep["camera_id"], prep["rtsp_path"]
+    held.update(camera_id=camera_id, rtsp_path=rtsp_path)
+    # A clean start: nothing of an earlier or interrupted run on this camera or this stream.
+    query.ask("stop", str(camera_id))
+    _compose("exec", "-T", "mediamtx", "pkill", "-f", f"8554/{PATH_PREFIX}{video_id}_", check=False, capture_output=True)
     print(f"camera {camera_id} {name!r}: {prep['filename']} ({prep['domain']}), stream /{rtsp_path}")
 
     inside_file = f"/tmp/{rtsp_path}.mp4"
@@ -282,6 +332,8 @@ def _replay(query: Query, video_id: int, name: str, lead_s: float, tick_s: float
             print(line)
             break
 
+    if wait:  # everything slow is done: the model is loaded, the clip is in place
+        input("ready: press Enter to start the camera ")
     ffmpeg = subprocess.Popen(
         ["docker", "compose", "exec", "-T", "mediamtx", *_ffmpeg_command(inside_file, rtsp_path, lead_s)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -322,6 +374,7 @@ def _replay(query: Query, video_id: int, name: str, lead_s: float, tick_s: float
             if not went and out_s >= lead_s:
                 went = True
                 t_go = time.monotonic()
+                time.sleep(delay_s)  # the wall's player runs a little behind the stream (HLS)
                 pfm.stdin.write("go\n")
                 pfm.stdin.flush()
                 print(f"the clip starts (stream at {out_s:.1f} s): replay of its vectors started")
@@ -366,11 +419,25 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("video_id", type=int, nargs="?", help="the id of a video that has clip vectors")
     parser.add_argument("--camera", default="Demo (replay)", help="the replay camera's name (created or reused)")
-    parser.add_argument("--lead", type=float, default=10.0, help="seconds of the still frame before the clip")
+    parser.add_argument("--lead", type=float, default=15.0, help="seconds of the still frame before the clip: the wall needs about 10 s to show the camera and load its player")
     parser.add_argument("--tick", type=float, default=1.0, help="seconds between the forecaster's steps")
+    parser.add_argument("--wait", action="store_true",
+                        help="do the slow setup (model load), then wait for Enter before the camera starts")
+    parser.add_argument("--delay", type=float, default=1.0,
+                        help="seconds the forecaster waits after the clip starts, for the wall's video player, "
+                             "which runs about this far behind the stream (default 1)")
     parser.add_argument("--keep", action="store_true", help="leave the camera being captured at the end")
+    parser.add_argument("--delete", action="store_true", help="delete every replay camera and its alerts, and exit")
     parser.add_argument("--reset", action="store_true", help="delete the replay cameras' alerts and exit")
     args = parser.parse_args(argv)
+    if args.delete:
+        query = Query()
+        try:
+            result = query.ask("delete")
+        finally:
+            query.close()
+        print(f"deleted {result['cameras']} replay camera(s) and {result['alerts']} alert(s)")
+        return 0
     if args.reset:
         query = Query()
         try:
@@ -381,7 +448,7 @@ def main(argv: list[str]) -> int:
         return 0
     if args.video_id is None:
         parser.error("a video id is needed (or --reset)")
-    return replay(args.video_id, args.camera, args.lead, args.tick, args.keep)
+    return replay(args.video_id, args.camera, args.lead, args.tick, args.keep, args.wait, args.delay)
 
 
 if __name__ == "__main__":

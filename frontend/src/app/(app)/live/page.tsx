@@ -328,6 +328,8 @@ function CameraTile({
   const live = camera.state === "live";
   const ticking = live && newFrameAt !== null && now - newFrameAt <= TICK_STALE_MS;
   const notLive = camera.state === "live" ? null : NOT_LIVE[camera.state];
+  // A replay camera's location names its stream, `replay<video id>` (scripts/live_replay.py).
+  const replayStream = camera.group_name === REPLAY_GROUP ? (camera.location.match(/replay\d+_\d+/)?.[0] ?? null) : null;
 
   return (
     // Click (or Enter) to enlarge the camera and rewind it (OMNI-508).
@@ -347,7 +349,15 @@ function CameraTile({
       {/* The picture takes whatever height the row leaves it and is letterboxed
           into it, so the whole 3x3 wall fits the window at any size. */}
       <div className={`relative min-h-0 flex-1 ${src ? "bg-black" : "bg-zinc-800"}`}>
-        {src ? (
+        {replayStream && camera.state === "live" ? (
+          // A replay camera plays as video: MediaMTX's HLS player through nginx (OMNI-919), not a still every second.
+          <iframe
+            src={`/replay-stream/${replayStream}/`}
+            title={`${camera.name} (replay)`}
+            allow="autoplay"
+            className="h-full w-full border-0 bg-black"
+          />
+        ) : src ? (
           // An object URL from an authenticated fetch, not something Next's image optimizer can load.
           // eslint-disable-next-line @next/next/no-img-element
           <img
