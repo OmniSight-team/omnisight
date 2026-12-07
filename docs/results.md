@@ -3100,3 +3100,33 @@ clip's domain. Vectors per kept frame, not on the grid: the scorer builds D-68's
 (the 10 surveillance videos already in raised none); live cameras (no clip vectors on the laptop, OMNI-X04);
 the screenshots, taken once the Alerts page existed (OMNI-909, 2026-11-29): the three alerts as an operator sees
 them, `docs/evidence/model-alerts/alerts-page-forecaster.jpg`.
+
+## OMNI-919 · Live replay: the alert while the clip plays as a camera · 2026-12-01
+
+The running stack on this laptop (CPU only), `scripts/live_replay.py`: each held-out clip of OMNI-911 streamed into
+MediaMTX as a camera at real speed (a held first frame for 10 s, then the clip), shown on the wall by a **watch-only**
+worker in `ingestion` (the preview only: no gate, no stored frames, nothing queued); its stored clip vectors fed to the served forecaster (`pfm-v5a-s1-e14`, same `θ_d`, D-68 window, D-69 runs)
+once a second of the stream's clock, only the vectors up to that second. Times are stream seconds of the clip.
+
+| Run | Clip | First warning point | Alert raised at | Event starts | Alert before the event | Model's expected time |
+|---|---|---|---|---|---|---|
+| 1 | CCD `Crash-1500/000284` (video 3246) | 1.50 s | **2.00 s** | 4.6 s | 2.6 s | 2.6 s |
+| 2 | CCD `Crash-1500/000284`, from a fresh start (alerts reset; also run 4, same times) | 1.50 s | **2.00 s** | 4.6 s | 2.6 s | 2.6 s |
+| 3 | UCF-Crime `Shoplifting027` (video 3247) | 15.57 s, 18.67 s | **16.00 s**, **19.00 s** | 36.0 s | 20.0 s, 17.0 s | 12.2 s, 11.3 s |
+
+- The alerts are OMNI-911's (same points, same scores): replaying in step with the clock changes when they are
+  raised, not what the model says. Each alert is one row for the replay camera; the stepping is once a second, so an
+  alert comes up to 1 s after its first warning point (here 0.5 s and 0.43-0.33 s)
+- `pfm.replay` read nothing after the stream's second (the test asserts the Qdrant filter's upper bound at every step)
+- **Checked before and after every run** (the script prints both): the embedding queue stays at **0**, the Qdrant
+  collections keep **2,215 clip vectors and 3,310 frame vectors**, a nearest-vector probe (top 10 of a stored vector,
+  per collection) returns the same ids, **0 frames** are stored for the replay cameras, and the AI workers' CPU stays
+  idle (0.2-0.4% after, 10% before). All four runs of the final version pass. (A first version captured through the
+  normal worker: it stored 637 frames, filled the embedding queue and put the AI workers at 536% CPU; its data was
+  removed and the watch-only mode built, `context/week-09-10.md`.) The search probe is at the index, not through the
+  HTTP search endpoint
+
+**Not covered:** the alert on screen within 2 s (the tile banner, the Alerts page and badge polling every 2 s are
+written and type-checked; the Chrome check is still to do); one machine, three runs, two clips; the time from the
+alert row to the browser; the offset between the ffmpeg progress clock and the replay clock (about 0.1-0.5 s, the
+progress lines come every 0.2 s).

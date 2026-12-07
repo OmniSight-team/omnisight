@@ -183,6 +183,21 @@ def test_the_preview_shows_frames_the_gate_discards_too(tmp_path):
     assert 7 <= worker.previews_written <= 8
 
 
+def test_a_watch_only_worker_shows_the_camera_and_ingests_nothing(tmp_path):
+    """OMNI-919: a replay camera is watched, not ingested. Its preview is written at the usual pace; no frame reaches
+    the gate, so none is counted as captured, gated or published (nothing for the queue, the AI workers or Qdrant)."""
+    clock = FakeClock()
+    recorder = RecordingPreview()
+    worker = _worker(tmp_path, clock, FakeCapture(clock, frames=100), recorder, watch_only=True)
+
+    worker.start(WAIT_S)
+    assert live_tests._until(lambda: worker.grabbed == 100)
+    worker.stop(WAIT_S)
+
+    assert 7 <= worker.previews_written <= 8
+    assert (worker.captured, worker.gated, worker.published, worker.admitted_motion, worker.admitted_heartbeat) == (0, 0, 0, 0, 0)
+
+
 def test_the_preview_is_removed_when_the_worker_stops(tmp_path):
     clock = FakeClock()
     recorder = RecordingPreview()

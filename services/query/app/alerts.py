@@ -78,7 +78,8 @@ Reviewer, Assignee = aliased(User), aliased(User)
 
 def _query():
     return (
-        select(Alert, Camera.name, Video.filename, Segment.timestamp_s, Segment.thumb_path, Reviewer.email, Assignee.email)
+        select(Alert, Camera.name, Video.filename, Segment.timestamp_s, Segment.thumb_path, Segment.video_id, Reviewer.email,
+               Assignee.email)
         .outerjoin(Camera, Camera.id == Alert.camera_id)
         .outerjoin(Video, Video.id == Alert.video_id)
         .outerjoin(Segment, Segment.id == Alert.segment_id)
@@ -88,12 +89,13 @@ def _query():
 
 
 def _out(row) -> AlertOut:
-    a, camera_name, video_name, timestamp_s, thumb_path, reviewer, assignee = row
+    a, camera_name, video_name, timestamp_s, thumb_path, segment_video_id, reviewer, assignee = row
     return AlertOut(
         id=a.id, camera_id=a.camera_id, camera_name=camera_name, video_id=a.video_id, video_name=video_name,
         segment_id=a.segment_id, timestamp_s=timestamp_s, thumb_url=_thumb_url(thumb_path),
+        # Not on a replay's alert (OMNI-919): its frame is a stored video frame, which the live-frame route refuses.
         frame_url=(f"/cameras/{a.camera_id}/frames/{a.segment_id}/image"
-                   if a.camera_id is not None and a.segment_id is not None else None),
+                   if a.camera_id is not None and a.segment_id is not None and segment_video_id is None else None),
         event_type=a.event_type, confidence=a.confidence, expected_in_s=a.expected_in_s, severity=a.severity,
         status=a.status, source=a.source, reasoning=a.reasoning, tier_reached=a.tier_reached,
         raised_at=a.raised_at, reviewed_by=a.reviewed_by, reviewed_by_email=reviewer, reviewed_at=a.reviewed_at,

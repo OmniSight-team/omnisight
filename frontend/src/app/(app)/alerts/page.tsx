@@ -28,9 +28,9 @@ import { useAuth } from "@/lib/auth-context";
 // numbers are kept on hover. Operators and analysts confirm or dismiss in one click and assign to a
 // colleague (NFR-7: the API refuses anyone else). A video alert opens the player at that second; a
 // camera keeps frames, not a recording (K-29), so a camera alert opens its stored frame here, as
-// search does. Refreshed every 15 s while the tab is visible.
+// search does. Refreshed every 2 s while the tab is visible (OMNI-919: a replay's alert shows within about 2 s).
 
-const REFRESH_MS = 15_000;
+const REFRESH_MS = 2_000;
 const REVIEWERS = new Set(["operator", "analyst"]);
 
 const SEVERITY: Record<AlertSeverity, { label: string; stripe: string; pill: string }> = {

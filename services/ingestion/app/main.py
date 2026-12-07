@@ -305,6 +305,41 @@ def _open_stream(rtsp_url: str) -> cv2.VideoCapture:
     return cv2.VideoCapture(rtsp_url, cv2.CAP_FFMPEG, params)
 
 
+def _watch_worker_for(camera_id: int, rtsp_url: str) -> LiveWorker:
+    """OMNI-919: a worker that only writes the camera's preview (`watch_only`): no gate, no frames or thumbnails
+    stored, nothing published but its own status. For a replay camera; a real camera uses `_live_worker_for`."""
+    return LiveWorker(
+        camera_id,
+        open_capture=lambda: _open_stream(rtsp_url),
+        make_publisher=lambda: SegmentPublisher(
+            connection_parameters(settings), settings.live_segment_queue, settings.camera_event_queue
+        ),
+        make_process=lambda: None,
+        clock=lambda: time.time(),
+        backoff=Backoff(
+            settings.live_reconnect_initial_s,
+            settings.live_reconnect_max_s,
+            factor=settings.live_reconnect_factor,
+            jitter=settings.live_reconnect_jitter,
+        ),
+        stable_after_s=settings.live_backoff_reset_s,
+        queue_size=settings.live_queue_size,
+        max_backlog=None,
+        stats_interval_s=settings.live_stats_interval_s,
+        drop_log_interval_s=settings.live_drop_log_interval_s,
+        fps_window_s=settings.live_fps_window_s,
+        preview=PreviewWriter(
+            preview_path(settings.previews_path, camera_id),
+            max_side_px=settings.live_preview_max_side_px,
+            quality=settings.live_preview_jpeg_quality,
+        ),
+        preview_interval_s=settings.live_preview_interval_s,
+        steady_window_s=settings.live_steady_window_s,
+        steady_min_span_s=settings.live_steady_min_span_s,
+        watch_only=True,
+    )
+
+
 def _live_worker_for(camera_id: int, rtsp_url: str) -> LiveWorker:
     """A worker whose frames go through the same `process_frame`, the same gate
     settings and the same kind of durable queue as a file's (OMNI-312, OMNI-501);
@@ -379,10 +414,14 @@ def _live_worker_for(camera_id: int, rtsp_url: str) -> LiveWorker:
     )
 
 
-def _worker_for(camera_id: int, rtsp_url: str):
+def _worker_for(camera_id: int, rtsp_url: str, watch_only: bool = False):
     """The camera's worker: in a process of its own (OMNI-510a), so cameras do not
     wait on each other for the interpreter, or in this process when
     `LIVE_WORKER_PROCESSES` is off. The same `_live_worker_for` either way."""
+    if watch_only:  # OMNI-919
+        if settings.live_worker_processes:
+            return ProcessWorker(camera_id, rtsp_url, factory="app.main:_watch_worker_for")
+        return _watch_worker_for(camera_id, rtsp_url)
     if settings.live_worker_processes:
         return ProcessWorker(camera_id, rtsp_url)
     return _live_worker_for(camera_id, rtsp_url)
@@ -415,7 +454,7 @@ def start_worker_route(payload: WorkerStartRequest) -> WorkerStartResponse:
     try:
         worker = workers.start(
             payload.camera_id,
-            lambda: _worker_for(payload.camera_id, payload.rtsp_url),
+            lambda: _worker_for(payload.camera_id, payload.rtsp_url, payload.watch_only),
             settings.live_start_timeout_s,
         )
     except AlreadyRunning as exc:

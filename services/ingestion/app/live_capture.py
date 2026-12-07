@@ -166,8 +166,13 @@ class LiveWorker:
         # `steady_min_span_s` apart.
         steady_window_s: float = 3.0,
         steady_min_span_s: float = 1.0,
+        # OMNI-919: a watch-only worker only shows the camera: it writes the preview and nothing else. No frame
+        # goes to the gate, so none is stored, queued for embedding or counted as captured. For a replay camera
+        # (a stored clip played as a camera, whose vectors were made in advance); off for every real camera.
+        watch_only: bool = False,
     ):
         self.camera_id = camera_id
+        self._watch_only = watch_only
         self.worker_id = uuid.uuid4().hex
         self._open_capture = open_capture
         self._make_publisher = make_publisher
@@ -541,6 +546,8 @@ class LiveWorker:
                 self.decode_errors += 1
                 continue
             self._maybe_preview(frame, now)
+            if self._watch_only:
+                continue  # shown, not ingested (OMNI-919)
 
             self.captured += 1
             try:
