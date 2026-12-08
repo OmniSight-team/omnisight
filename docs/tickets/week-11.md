@@ -23,9 +23,9 @@ stays in the product only through **search**, which is general to any video.
 Everything built for the SoccerNet plan is deleted, so nothing in the repo, the database or the docs points to it.
 All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommitted changes); `master` is clean.
 
-- [ ] **The database first:** if the migration `e7a3c9d1f2b4_soccernet_annotation_source` was applied, downgrade it
+- [x] **The database first:** if the migration `e7a3c9d1f2b4_soccernet_annotation_source` was applied, downgrade it
       (`alembic downgrade -1` in the query container) before its file is removed. Check with `alembic current`
-- [ ] **Git (Ahmad runs it):** discard the branch and start again from `master`:
+- [x] **Git (Ahmad runs it):** discard the branch and start again from `master`:
       `git checkout master` · `git branch -D slice-11-transfer` · `git push origin --delete slice-11-transfer` ·
       `git checkout -b slice-11-transfer`. This removes, with no trace in `master`:
   - `scripts/download_soccernet.py`, `scripts/draw_soccernet_games.py`, `scripts/tests/test_download_soccernet.py`
@@ -34,11 +34,11 @@ All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommi
   - the migration `e7a3c9d1f2b4_soccernet_annotation_source.py`, the change to `scripts/build_dataset_manifest.py`
   - **docs:** decision **D-71** (SoccerNet subset, windows, split, SM-5 on sports), `docs/context/week-11.md`, and the
     SoccerNet changes to `docs/datasets.md` and `docs/dataset-layout.md`
-- [ ] **Drive:** delete anything the download notebook wrote under `datasets/soccernet/` (if anything)
-- [ ] **Colab:** remove the `SOCCERNET_PASSWORD` and `HF_TOKEN` secrets if they were added
-- [ ] **Check:** `git diff master` is empty except this ticket file; `grep -ri soccernet` finds only the old
+- [x] **Drive:** delete anything the download notebook wrote under `datasets/soccernet/` (if anything)
+- [x] **Colab:** remove the `SOCCERNET_PASSWORD` and `HF_TOKEN` secrets if they were added
+- [x] **Check:** `git diff master` is empty except this ticket file; `grep -ri soccernet` finds only the old
       references that were in `master` before this sprint (datasets lists, the sports domain), and this ticket
-- [ ] **D-number:** the new decision below **reuses D-71**, since the old D-71 never reached `master`
+- [x] **D-number:** the new decision below **reuses D-71**, since the old D-71 never reached `master`
 
 ## OMNI-1101 · The decision, before any training · Tue 8 Dec
 
