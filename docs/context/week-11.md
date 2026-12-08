@@ -110,3 +110,78 @@ had to be fixed first.
 ### Result
 
 D-71 is written before any training. Nothing in it changes once a number of OMNI-1102 to OMNI-1104 exists.
+
+---
+
+## OMNI-1102 · The transfer code
+
+### Why this ticket exists
+
+D-71 needs three kinds of run the training code could not make: a backbone trained on CCD alone, a UCF-Crime head
+trained on top of that backbone while it stays fixed, and the same model trained from nothing on a list of videos.
+The claim "the backbone is frozen" also had to be proved, not assumed: if the backbone moved even slightly, the
+transfer arm would be a fine-tuned model and SM-5 would measure something else.
+
+### What was done
+
+2026-12-08.
+
+- **`services/pfm/pfm/model.py`:** `Config.freeze_backbone` (default off, so every older checkpoint and the served
+  model load as before). `BACKBONE` names the parts outside the heads: `project`, `position`, `summary`, `backbone`.
+  With the option on, those parameters get `requires_grad = False`, and `PFM.train()` keeps them in eval mode, so no
+  dropout, while the heads train
+- **`scripts/train_pfm.py`:**
+  - `train(..., backbone=path)` starts a new run from another run's checkpoint: every backbone tensor is copied
+    (`start_from_backbone`), and the heads stay as made, so a UCF-Crime head is fresh (the CCD source has none).
+    The two must share `ARCHITECTURE` (input size, length, width, layers, heads, feed-forward, `minus_first`)
+  - Only trainable parameters go to the optimiser and the gradient clip; a model with nothing frozen is unchanged
+  - `backbone_digest`: the SHA-256 of every backbone tensor. The source's digest is saved in `last.pt` and
+    `best.pt`; a resumed run refuses a different backbone, and a frozen run refuses one that changed
+  - A frozen backbone with no `backbone` given is refused, so a random frozen backbone can never pose as the
+    transfer arm
+  - `Data.of_videos(keys)`: only those videos' samples, every window of each; a key with no sample is an error
+- **`scripts/pfm_transfer.py`:** D-71's fixed pieces in one place: drawing the slice, the source and arm configs,
+  `α`, run ids and folders. One domain only is just a config with one domain (it already worked: version C)
+- **With the same seed both arms start from the same random head:** the head is made after the backbone, so
+  `torch.manual_seed(s)` gives the same head weights whether the backbone is then replaced or not
+- **The slice:** `datasets/splits/ucf_crime_slice10.csv`, 98 videos (30 event, 68 normal), every one a training
+  video. LF line endings, like the other split files
+- **K-41** recorded: the flat-line check compares a float with 0.60 exactly (below)
+
+### Verification performed
+
+- `scripts/tests/test_pfm_transfer.py`, **12 passed**:
+  - after 3 epochs of the transfer arm, every backbone tensor's SHA-256 equals the source's, in memory and in the
+    saved checkpoint, and the head has changed
+  - after a backward pass, every head parameter has a non-zero gradient and every backbone parameter has none;
+    in train mode the backbone gives the same output twice (dropout 0.5 set, so dropout would show)
+  - the scratch arm changes its backbone; a frozen backbone with no source, or with a different width, is refused
+  - a transfer run stopped after 1 epoch and resumed gives the same losses as one that never stopped; resuming with
+    another backbone, or adding one to a run started without one, is refused
+  - a config without `freeze_backbone` and a checkpoint without `backbone` (made before this ticket) load and resume
+  - the slice takes `round(0.1 × n)` of each kind, train only, the same every time; the committed file equals the
+    rule run again on the committed samples
+  - the two arm configs differ only in `freeze_backbone`; the source is CCD only, with Fix 1 and no Fix 2
+- All PFM script tests: **70 passed** (`test_pfm_model`, `_measures`, `_heldout`, `_choose`, `_rise`, `_runs`,
+  `_samples`, `_transfer`)
+- **Local dry run** (CPU, real InternVideo2 vectors read from Drive, seed 0, 2 epochs each; script in the
+  session's scratchpad, not committed):
+  - CCD source on 12 training videos (90 samples), validation 8 videos: `best.pt` written
+  - transfer on 6 slice videos (310 samples): **387 trainable parameters of 339,587** (the head: 128 × 3 + 3),
+    the backbone's digest equal to the source's after training
+  - scratch on the same 6 videos: all 339,587 trainable, the backbone changed, `best.pt` written
+  - 2 steps per epoch for both arms, the same; 9 s in all
+
+### Not verified
+
+- `services/pfm/tests` did not run: their conftest needs Postgres, and the stack was down. The served model's code
+  path changed only by the new default-off option
+- The dry run's numbers mean nothing as results (a few videos, 2 epochs); it shows the code runs end to end
+- In the dry run the transfer arm's flat-line came out as `0.6000000000000001` and failed "≤ 0.60", so it wrote no
+  `best.pt`. That is a float compared exactly with 0.60, in code this ticket did not change (`train_pfm.validation`):
+  **K-41**. On the full validation set an exact 0.60 is unlikely
+
+### Result
+
+The training code can make the CCD-only source, the frozen-backbone transfer arm and the scratch arm on the slice,
+and the backbone is proved bit-identical after training. Old checkpoints load as before.

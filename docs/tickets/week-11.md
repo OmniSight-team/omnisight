@@ -63,12 +63,12 @@ All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommi
 
 ## OMNI-1102 · The transfer code · Tue 8 Dec
 
-- [ ] Training options for: training on **one domain only**; loading a backbone from a checkpoint and **freezing**
+- [x] Training options for: training on **one domain only**; loading a backbone from a checkpoint and **freezing**
       it; adding a **fresh head**; training **from scratch** on a list of videos. Old checkpoints load as before
-- [ ] **The backbone is really frozen:** a test that every backbone tensor is bit-identical before and after training
+- [x] **The backbone is really frozen:** a test that every backbone tensor is bit-identical before and after training
       the head (a hash of each), and that only the head's parameters get gradients
-- [ ] The slice file: UCF-Crime training videos chosen by the decision's rule, committed
-- [ ] Tests pass; a local dry run (a few videos, 2 epochs, both arms)
+- [x] The slice file: UCF-Crime training videos chosen by the decision's rule, committed
+- [x] Tests pass; a local dry run (a few videos, 2 epochs, both arms)
 
 ## OMNI-1103 · Colab: source backbone, transfer and scratch · Wed 9 Dec
 

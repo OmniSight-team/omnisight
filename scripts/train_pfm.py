@@ -17,6 +17,12 @@ epoch's are in the history; its `score` is UCF-Crime's within-window AUC **if UC
 ≤ 0.60**, else `-inf`: an epoch that fails the check never becomes `best.pt`, and the patience counts from the last
 epoch that passed and improved.
 
+**Transfer** (D-71, OMNI-1102): `train(..., backbone=path)` starts a new run from another run's backbone (`best.pt`):
+every backbone tensor is copied, the heads start from random weights (a domain the source never had gets a fresh
+head). With `Config.freeze_backbone` only the heads are given to the optimiser and the backbone stays in eval mode;
+its tensors' hashes (`backbone_digest`) are saved in the checkpoints, and a resumed run refuses a backbone that
+changed. A run on one domain is `data` with that domain only; a run on some videos is `Data.of_videos`.
+
 **Measuring** (X16, on validation; written before training):
 - ROC-AUC of "an event" against Normal: the score is `1 - p(Normal)`, over every sample
 - top-1 accuracy over every sample; the mean absolute error of `Δt` over positive samples
@@ -28,6 +34,7 @@ epoch that passed and improved.
 Run from `notebooks/pfm_train_gpu.ipynb` on Colab. Locally: `uv run pytest scripts/tests/test_pfm_model.py`.
 """
 
+import hashlib
 import math
 import os
 import sys
@@ -57,6 +64,7 @@ class Data:
         self.tau = np.array([float(samples[r]["tau_s"]) if samples[r]["tau_s"] != "" else np.nan for r in rows],
                             np.float32)
         self.window = np.array([f"{samples[r]['clip_key']}|{samples[r]['nominal_length_s']}" for r in rows])
+        self.clip_key = np.array([samples[r]["clip_key"] for r in rows])
         self.t_s = np.array([float(samples[r]["t_s"]) for r in rows])
 
     def __len__(self) -> int:
@@ -69,9 +77,18 @@ class Data:
     def subset(self, which) -> "Data":
         part = object.__new__(Data)
         part.store, part.domain, part.names = self.store, self.domain, self.names
-        for name in ("rows", "y", "label", "tau", "window", "t_s"):
+        for name in ("rows", "y", "label", "tau", "window", "clip_key", "t_s"):
             setattr(part, name, getattr(self, name)[which])
         return part
+
+    def of_videos(self, keys) -> "Data":
+        """Only the samples of the videos `keys` (every window of each), in their order here (D-71's slice). A key
+        with no sample here is an error, so a wrong list cannot silently shrink the slice."""
+        keys = set(keys)
+        missing = keys - set(self.clip_key.tolist())
+        if missing:
+            raise ValueError(f"{len(missing)} videos have no {self.domain} sample here, e.g. {min(missing)}")
+        return self.subset(np.isin(self.clip_key, list(keys)))
 
     def for_labels(self, labels: str) -> "Data":
         """The same samples with `y` in the classes a model with `Config.labels = labels` answers (D-62)."""
@@ -128,25 +145,61 @@ def _but_epochs(config: dict) -> dict:
     return {k: v for k, v in config.items() if k != "epochs"}
 
 
+ARCHITECTURE = ("input_dim", "max_length", "width", "layers", "heads", "ff", "input")  # what a backbone must share
+
+
+def backbone_digest(model: PFM) -> dict[str, str]:
+    """The SHA-256 of every backbone tensor's bytes, by name (D-71): equal digests mean bit-identical weights."""
+    return {n: hashlib.sha256(p.detach().cpu().contiguous().numpy().tobytes()).hexdigest()
+            for n, p in model.backbone_parameters()}
+
+
+def start_from_backbone(model: PFM, path: Path, device="cpu") -> dict:
+    """Copy every backbone tensor of the checkpoint at `path` into `model`; its heads are left as they are (fresh).
+    The two must share `ARCHITECTURE`. Returns where it came from: path, run's epoch and seed, digest."""
+    state = torch.load(path, map_location=device, weights_only=False)
+    source = Config(**state["config"])
+    different = [k for k in ARCHITECTURE if getattr(source, k) != getattr(model.config, k)]
+    if different:
+        raise ValueError(f"{path}: the backbone differs in {different}")
+    names = {n for n, _ in model.backbone_parameters()}
+    model.load_state_dict({k: v for k, v in state["model"].items() if k in names}, strict=False)
+    return {"path": str(path), "epoch": state.get("epoch"), "seed": state.get("seed"), "digest": backbone_digest(model)}
+
+
 def train(config: Config, data: dict[str, Data], out: Path, seed: int, *, device="cpu", stop_after: int | None = None,
-          validate=None, patience: int | None = None, log=print) -> tuple[PFM, list[dict]]:
+          validate=None, patience: int | None = None, backbone: Path | None = None,
+          log=print) -> tuple[PFM, list[dict]]:
     """Train to `config.epochs` (or stop after epoch `stop_after`), resuming from `{out}/last.pt`.
     `validate(model) -> dict` with a `score`, if given, runs after every epoch: its result goes in the
     history and the best-scoring epoch is saved to `{out}/best.pt`. With `patience` (and `validate`),
     training stops early once `patience` epochs in a row have not beaten the best (OMNI-914, D-61); a
-    resumed run that had already stopped trains no further."""
+    resumed run that had already stopped trains no further. With `backbone` (D-71), a new run starts from that
+    checkpoint's backbone and fresh heads; `config.freeze_backbone` requires it, and only trainable parameters are
+    optimised."""
     out.mkdir(parents=True, exist_ok=True)
     checkpoint = out / "last.pt"
     torch.manual_seed(seed)
     model = PFM(config).to(device)
-    optimiser = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    source = None
+    if backbone is not None:
+        source = start_from_backbone(model, backbone, device)
+    elif config.freeze_backbone:
+        raise ValueError("a frozen backbone needs `backbone`: a frozen random backbone is not the transfer arm")
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    optimiser = torch.optim.AdamW(trainable, lr=config.lr, weight_decay=config.weight_decay)
     start, history, best = 0, [], {"epoch": 0, "score": -math.inf}
     if checkpoint.is_file():
         state = torch.load(checkpoint, map_location=device, weights_only=False)
         if _but_epochs(Config(**state["config"]).to_dict()) != _but_epochs(config.to_dict()) or state["seed"] != seed:
             raise RuntimeError(f"{checkpoint} was made with {state['config']}, seed {state['seed']}")
+        saved = state.get("backbone")
+        if (saved is None) != (source is None) or (source is not None and saved["digest"] != source["digest"]):
+            raise RuntimeError(f"{checkpoint} was started from another backbone ({saved and saved['path']})")
         model.load_state_dict(state["model"])
         optimiser.load_state_dict(state["optimiser"])
+        if config.freeze_backbone and backbone_digest(model) != source["digest"]:
+            raise RuntimeError(f"{checkpoint}: the frozen backbone changed")
         start, history, best = state["epoch"], state["history"], state.get("best", best)
         log(f"resumed after epoch {start}")
     for epoch in range(start, config.epochs):
@@ -182,7 +235,7 @@ def train(config: Config, data: dict[str, Data], out: Path, seed: int, *, device
                 parts[d]["rank"] = float(rank.detach())
             optimiser.zero_grad()
             total.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
             optimiser.step()
             sums["loss"] = sums.get("loss", 0.0) + float(total.detach())
             for d, part in parts.items():
@@ -194,10 +247,11 @@ def train(config: Config, data: dict[str, Data], out: Path, seed: int, *, device
             if record["validation"]["score"] > best["score"]:
                 best = {"epoch": epoch + 1, "score": record["validation"]["score"]}
                 _save(out / "best.pt", {"model": model.state_dict(), "epoch": epoch + 1, "score": best["score"],
-                                        "config": config.to_dict(), "seed": seed})
+                                        "config": config.to_dict(), "seed": seed, "backbone": source})
         history.append(record)
         _save(checkpoint, {"model": model.state_dict(), "optimiser": optimiser.state_dict(), "epoch": epoch + 1,
-                           "history": history, "config": config.to_dict(), "seed": seed, "best": best})
+                           "history": history, "config": config.to_dict(), "seed": seed, "best": best,
+                           "backbone": source})
         score = f", validation {record['validation']['score']:.4f}" if validate is not None else ""
         log(f"epoch {epoch + 1}: loss {record['loss']:.4f}{score} ({record['seconds']:.1f} s)")
     return model, history
