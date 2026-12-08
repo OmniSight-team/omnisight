@@ -42,7 +42,7 @@ All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommi
 
 ## OMNI-1101 · The decision, before any training · Tue 8 Dec
 
-- [ ] **D-71 (new):** written and committed before any training, nothing changed once a number exists:
+- [x] **D-71 (new):** written and committed before any training, nothing changed once a number exists:
   - **SM-5 direction:** source **traffic (CCD)** → target **surveillance (UCF-Crime)**, the main result. The reverse
     (UCF-Crime → CCD) only if time allows, and said honestly: CCD's within-window AUC is already about 0.997, so a
     lift there cannot show (ceiling)

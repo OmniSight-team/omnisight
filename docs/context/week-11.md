@@ -59,3 +59,54 @@ before the new plan starts, so nothing in the repo, the database or the docs poi
 
 The SoccerNet plan is gone from the branch, and `master` never had it. Sprint 11 starts again from `master`
 with only the new ticket file.
+
+---
+
+## OMNI-1101 · The decision, before any training
+
+### Why this ticket exists
+
+SM-5 judges a transfer claim, so the rule that judges it has to exist before any number does, as D-64 and D-65
+did. With sports dropped, Phase A's "two domains lift the third" cannot be measured as written; what replaces it
+had to be fixed first.
+
+### What was done
+
+2026-12-08. **D-71** written in `docs/decisions.md`, with its row in the index. It reuses D-71, since the old D-71
+(SoccerNet) never reached `master` (OMNI-1100). What the ticket left open, and what D-71 fixed:
+
+- **The slice:** 10% of UCF-Crime's training videos, event and normal drawn separately: 30 of 301 event videos and
+  68 of 680 normal videos (`round(0.1 × n)`), `numpy.random.default_rng(0)` on the sorted clip keys, file
+  `datasets/splits/ucf_crime_slice10.csv` (made in OMNI-1102). Counted from `datasets/samples/ucf_crime.csv`'s train
+  rows: 66,863 samples (13,618 event, 53,245 normal) over 981 videos, so the slice is roughly 6,700 samples
+- **Backbone and head** named by the code: the backbone is `project`, `position`, `summary` and the Transformer with
+  its norm; the head is `heads[domain]`, one linear layer
+- **The source:** CCD only, D-65's recipe A without UCF-Crime (Fix 1, no Fix 2, since the served A has no Fix 2), its
+  epoch by CCD's own within-window AUC and flat-line check
+- **The budget:** both arms exactly 120 epochs with no early stop, so the steps match; `best.pt` by D-65's rule on
+  UCF-Crime's full validation set
+- **Frozen means eval mode too:** the transfer arm's backbone runs without dropout; the scratch arm trains with it,
+  as D-65 does
+- **Pass:** lift ≥ 10% **and** the difference larger than the larger seed spread; the absolute difference reported
+  beside the lift, because 10% of an AUC is a big step
+- **`θ_d` per run** by the 10% rule, so TC-5 can report false alarms and lead time for both arms
+- **Said openly in D-71:** D-65 already found no clear gain from training the two domains together (C 0.7521 against
+  B 0.7419, not claimed), and CCD's validation within-window AUC is 0.987-0.996, so the reverse direction is at the
+  ceiling
+
+### Verification performed
+
+- The video and sample counts recomputed from the committed `datasets/samples/ucf_crime.csv` and
+  `datasets/splits/ucf_crime.csv`
+- CCD's validation within-window AUC checked in `results.md` (OMNI-X22): 0.9872-0.9956. The ticket said "about
+  0.997"; D-71 uses the recorded range
+- The backbone and head names checked in `services/pfm/pfm/model.py`
+
+### Not verified
+
+- That a 10% slice leaves enough UCF-Crime event windows with both `close` and `far` seconds for training to learn the
+  rise; validation is the full set, so the measures are not affected
+
+### Result
+
+D-71 is written before any training. Nothing in it changes once a number of OMNI-1102 to OMNI-1104 exists.
