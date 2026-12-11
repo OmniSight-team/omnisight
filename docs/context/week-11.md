@@ -292,8 +292,20 @@ second half (transfer to another setting) in one run with its first, and SM-2 is
 
 ### Not verified
 
-- The held-out run itself: Ahmad runs it on Colab (push first; the notebook clones the branch)
+- The reverse direction (UCF-Crime → CCD): optional in D-71, not run; CCD's validation is already at 0.987-0.996
+- Why scratch ranks far seconds above close ones (K-42): still a probable cause, not tested
 
 ### Result
 
-Pending: the held-out run.
+**The held-out run (2026-12-11):** Ahmad ran it once on a **Tesla T4** at `9449d04`. Every check passed (epochs and
+run ids against OMNI-1103, the transfer backbones against their sources, the served run's SHA-256).
+
+- **SM-5 passes:** transfer 0.6771 against scratch 0.4022 on held-out UCF-Crime, +0.2749, lift **+68.3%**, beyond the
+  larger spread (0.0834). Said beside it: scratch is below chance (0.36-0.43), so the ratio is large partly because
+  scratch is poor (K-42, updated); per-window AUC, AP and pooled AUC lean slightly to transfer on held-out, and
+  neither arm tells crime windows from normal ones
+- **TC-5 is complete:** 1,199 window rows from the served model (UCF-Crime 30 s 0.807, 60 s 0.763; CCD 0.997), lead
+  time and false positives per length, and the transfer gain per UCF-Crime window (+0.427 at 30 s, +0.123 at 60 s)
+- **SM-2 per domain:** UCF-Crime 0.7851, CCD 0.9967, the same as recorded to four decimals
+- Written the same day: `results.md` (SM-5 and TC-5 rows, SM-2's row, the OMNI-1104 entry), D-71's result in
+  `decisions.md`, K-42's held-out line. Nothing in D-71 was changed after the numbers

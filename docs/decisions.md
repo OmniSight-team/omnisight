@@ -73,7 +73,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-67 | **Revision** (the alert rule, UCF-Crime): warn when the score rises by `δ` over the same camera's mean of 20-5 s before, `δ` set on validation normal windows at a false-alarm share of 5% (2%, 10% beside); CCD keeps the level line; it wins only with more held-out crime windows warned at 5% | 2026-11-29 | Agreed (written before the run); rise lost, level line stays (OMNI-X24) |
 | D-68 | How the served forecaster reads a window from stored footage: grid points back from the segment's time (UCF-Crime 1 s, the last 30 s; CCD 0.5 s, the last 5 s), each the latest kept frame's clip vector in the step before it, stopping at a gap or the footage's start; the answer is `event_coming`, `score`, `θ_d`, the domain word, no event type and no time | 2026-11-28 | Agreed (OMNI-910) |
 | D-69 | How the model raises alerts: every footage with clip vectors scored (D-68's window), a second warns at `1 − p(Normal) ≥ θ_d`; one alert per run of warning seconds, at its first; "Event coming: crime / crash", the score as confidence, no time; severity crash high, crime high from 0.90 else medium | 2026-11-29 | Agreed (OMNI-911) |
-| D-71 | **Deviation** (SM-5): traffic (CCD) → surveillance (UCF-Crime); a CCD-only backbone frozen with a fresh head against the same model from scratch, both on 10% of UCF-Crime's training videos, 3 seeds, 120 epochs each; held-out within-window AUC, lift ≥ 10% and beyond the seed spread | 2026-12-08 | Agreed (written before training) |
+| D-71 | **Deviation** (SM-5): traffic (CCD) → surveillance (UCF-Crime); a CCD-only backbone frozen with a fresh head against the same model from scratch, both on 10% of UCF-Crime's training videos, 3 seeds, 120 epochs each; held-out within-window AUC, lift ≥ 10% and beyond the seed spread | 2026-12-08 | Agreed (written before training); SM-5 pass on held-out, +68.3% (OMNI-1104) |
 
 ---
 
@@ -2017,3 +2017,11 @@ reported per domain, never averaged into one figure.
 **Deviation from Phase A:** two settings instead of three; one direction committed (traffic → surveillance), the
 reverse optional; the measure is D-65's within-window AUC, not Phase A's accuracy; sports forecasting dropped (sports
 stays in the product through search only).
+
+**Result (OMNI-1103 and OMNI-1104, 2026-12-11):** every seed of both arms had a passing epoch; the frozen backbone was
+bit-identical to its source on all three transfer seeds. Validation: transfer 0.6238 against scratch 0.5354 (+16.5%).
+**Held-out, once: transfer 0.6771 (spread 0.0834) against scratch 0.4022 (spread 0.0608), +0.2749, lift +68.3%: SM-5
+passes.** Said beside it: scratch is below chance on held-out (K-42), so the ratio is large partly because scratch is
+poor; per-window AUC, AP and pooled AUC lean slightly to transfer on held-out (they leaned to scratch on validation),
+and neither arm tells crime windows from normal ones. The reverse direction was not run. Nothing above is changed by
+the result.

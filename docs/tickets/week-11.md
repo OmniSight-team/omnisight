@@ -81,11 +81,11 @@ All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommi
 
 ## OMNI-1104 · Held-out once: SM-5, TC-5 complete · Thu 10 Dec
 
-- [ ] **SM-5** on held-out UCF-Crime: transfer against scratch, lift %, budget, seeds
-- [ ] **TC-5, complete:** 30 s and 60 s windows on UCF-Crime and CCD; accuracy (within-window AUC), lead time,
+- [x] **SM-5** on held-out UCF-Crime: transfer against scratch, lift %, budget, seeds
+- [x] **TC-5, complete:** 30 s and 60 s windows on UCF-Crime and CCD; accuracy (within-window AUC), lead time,
       false-positive rate and transfer gain in **one run**, a row per window kept
-- [ ] **SM-2 per domain** from the served run, reported separately
-- [ ] `results.md` the same day (SM-5, TC-5, SM-2 rows and a section); D-71's result in `decisions.md`. A miss is
+- [x] **SM-2 per domain** from the served run, reported separately
+- [x] `results.md` the same day (SM-5, TC-5, SM-2 rows and a section); D-71's result in `decisions.md`. A miss is
       written down with its reason, not tuned away
 
 ## OMNI-1105 · Several settings behind one service · Tue 8 – Wed 9 Dec
