@@ -251,3 +251,49 @@ per seed). The frozen check was **True** on all three transfer seeds.
   the probable cause. Recorded as **K-42**
 - Scratch's `θ_d` is about 0.99996 (saturated scores); it does not change an AUC but matters for TC-5's false alarms
   and lead time
+
+---
+
+## OMNI-1104 · Held-out once: SM-5, TC-5 complete
+
+### Why this ticket exists
+
+D-71's rule is judged on held-out, once: OMNI-1103 only chose each arm's epoch on validation. TC-5 also asks for its
+second half (transfer to another setting) in one run with its first, and SM-2 is to be reported per domain.
+
+### What was done
+
+2026-12-11.
+
+- **`scripts/sm5_heldout.py`** (tested): `lift`, D-71's rule (lift ≥ 10% **and** the difference beyond the larger
+  seed spread); `window_rows`, TC-5's row per window with D-65's warning rule (`1 − p(Normal) ≥ θ_d`; the older
+  `pfm_heldout.windows` still uses D-59's, K-37): within-window AUC or flat-line of that window, warned, lead time and
+  ceiling (event), false positive (normal); `add_gain`, each UCF-Crime window's transfer gain (transfer's within-window
+  AUC, mean over its seeds, minus scratch's); `by_length`, the summary per domain and window length
+- **`notebooks/sm5_heldout_gpu.ipynb`:** reads held-out UCF-Crime as X23 did (D-66's shifted event windows, the normal
+  windows, the two vector folders together) and CCD's held-out clips; loads the six arm runs OMNI-1103 chose (each
+  checked against `sm5_validation.json`'s epoch and run id, each transfer backbone against its source by SHA-256) and
+  the served run (`pfm_runs.download`, SHA-256); predicts once; prints SM-5 with per-window AUC, AP, pooled AUC,
+  flat-line and the τ [0, 8) s AUC beside it, and the lift per window length (reported, not the rule); TC-5's per-length
+  table; SM-2 per domain beside the recorded values. Writes `results/sm5_heldout.json` and `results/tc5_heldout_windows.csv`
+- **Held-out once, enforced:** the notebook stops at cell 2 if `results/sm5_heldout.json` already exists
+
+### Verification performed
+
+- `scripts/tests/test_sm5_heldout.py`, **5 passed**: the lift passes only with both conditions; each window's AUC,
+  lead and false positive on hand-made windows; the rows average to exactly what `pfm_measures` gives (within-window
+  AUC, flat-line, mTTA, detection, false alarms); the gain per window and per length; CCD rows have no length. With
+  the PFM script tests: 57 passed
+- **Dry run of the notebook's own cells on validation, not held-out** (CPU, the real models and vectors read from
+  Drive, outputs in the session's scratchpad): it reproduced OMNI-1103 to four decimals (transfer 0.6238, scratch
+  0.5354, +16.5%; every seed's within-window AUC, per-window AUC and AP), and the served model's recorded validation
+  within-window AUC (0.8172). Two transfer seeds' false-alarm share came out 0.104 against Colab's 0.100: `θ_d` sits
+  exactly on one normal window's maximum, and CPU and GPU round that window's score differently. The AUCs do not move
+
+### Not verified
+
+- The held-out run itself: Ahmad runs it on Colab (push first; the notebook clones the branch)
+
+### Result
+
+Pending: the held-out run.
