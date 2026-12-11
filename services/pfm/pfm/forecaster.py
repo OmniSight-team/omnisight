@@ -122,6 +122,15 @@ class Forecaster:
             return None
         return serve
 
+    def served(self) -> list[dict]:
+        """Every setting with a forecast, as the page shows it (OMNI-1106): a domain not listed is search only."""
+        return [
+            {"domain": d, "event": s.event, "head": s.head, "step_s": s.step_s, "window_s": s.window_s,
+             "theta": self.thresholds[s.head]}
+            for d in sorted(self.settings)
+            if (s := self.serving(d)) is not None
+        ]
+
     def add_setting(self, domain: str, serve: Head, theta: float, head: dict | None = None) -> None:
         """Register a new setting (NFR-6b). `head`, if given, is a new head's `state_dict` (a linear layer from the
         backbone's width); without it the model must already have `serve.head`. Never replaces an entry or a head."""

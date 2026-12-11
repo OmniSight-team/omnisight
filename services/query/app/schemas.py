@@ -149,6 +149,8 @@ class CameraLiveOut(BaseModel):
     name: str
     location: str
     group_name: str
+    # The camera's setting (OMNI-1106), so the wall can mark one the model does not forecast for.
+    domain: Domain
     # live | frozen | offline | stopped, from evidence (app/live_state.py).
     state: Literal["live", "frozen", "offline", "stopped"]
     # When the newest frame arrived (the preview's write time); None when there
@@ -398,3 +400,14 @@ class EmbeddingStatusOut(BaseModel):
     # 0 until clip vectors exist (OMNI-710).
     clips_embedded: int
     model: str
+
+
+class ForecastingSettingOut(BaseModel):
+    """OMNI-1106: one setting and whether the served model forecasts for it (pfm's registry, D-72). `forecasting`
+    false: the setting's cameras are searched, never forecast ("search only, no forecasting")."""
+
+    domain: Domain
+    forecasting: bool
+    # What is forecast, as the page words it (`crime`, `crash`); None when not forecasting.
+    event: str | None
+    model_run_id: str | None

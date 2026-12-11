@@ -49,6 +49,11 @@ class Settings(CommonSettings):
     # How many query vectors are kept, per encoder, by exact text (NFR-2).
     search_text_cache_size: int = Field(1000, ge=1)
 
+    # OMNI-1106: pfm says which settings its model forecasts for (internal, no host port).
+    # Asked when a page opens; a slow answer is treated as pfm being down.
+    pfm_base_url: str = "http://localhost:8003"
+    pfm_timeout_s: float = Field(3.0, gt=0)
+
     # OMNI-504: a camera is `live` when its newest frame (the preview's write
     # time, OMNI-503) is at most this old; older, with the worker still reading,
     # it is `frozen`. The preview is rewritten every 0.5 s on a healthy feed.

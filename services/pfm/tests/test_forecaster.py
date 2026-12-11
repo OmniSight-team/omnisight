@@ -149,6 +149,9 @@ def test_a_new_setting_is_a_registry_entry_and_the_others_answer_exactly_as_befo
         h = after.model.backbone_out(x, torch.ones(1, 20, dtype=torch.bool))
         expected = 1 - torch.softmax(layer(h)[:, :-1], -1)[0, 0].item()
     assert goal.score == pytest.approx(expected, abs=1e-6) and goal.event_coming == (goal.score >= 0.4)
+    assert [r["domain"] for r in before.served()] == ["surveillance", "traffic"]
+    assert after.served()[0] == {"domain": "sports", "event": "goal", "head": "sports_fake", "step_s": 1.0,
+                                 "window_s": 20.0, "theta": 0.4}  # the page reads it from here (OMNI-1106)
 
 
 def test_a_setting_never_replaces_another_and_a_head_from_another_backbone_is_refused(tmp_path):
@@ -180,5 +183,6 @@ def test_a_domain_whose_head_has_no_alarm_line_is_not_served(tmp_path):
     (tmp_path / "run.json").write_text(json.dumps(run), encoding="utf-8")
     f = Forecaster.load(tmp_path)
     assert f.serving("traffic") is None and f.serving("surveillance") is not None
+    assert [r["domain"] for r in f.served()] == ["surveillance"]  # the page marks traffic search only
     with pytest.raises(NoModelForDomain):
         f.forecast(_footage(), "clip_vectors", 139)

@@ -29,6 +29,9 @@ services:
       # OMNI-707: search asks ai_workers for the query's vector. Not in depends_on: the
       # model takes minutes to load, and everything but search works without it.
       AI_WORKERS_BASE_URL: http://ai-workers:8000
+      # OMNI-1106: which settings the model forecasts for (pfm's registry). Not in depends_on:
+      # without pfm the page just shows no forecasting marks.
+      PFM_BASE_URL: http://pfm:8000
       RABBITMQ_HOST: rabbitmq
       QDRANT_HOST: qdrant
     ports:

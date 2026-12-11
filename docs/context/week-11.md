@@ -369,3 +369,70 @@ serves SM-5's result read-only for the page (OMNI-1107).
 One service serves surveillance and traffic through a registry; a new setting is an entry in the run's record with a
 head on the frozen served backbone, and the others answer exactly as before. SM-5's held-out result is served
 read-only at `GET /metrics/sm5`.
+
+## OMNI-1106 · The page: settings on cameras and alerts
+
+### Why this ticket exists
+
+FR-5 serves several settings from one service (OMNI-1105). An operator has to see that on the page: which setting a
+camera has, which setting an alert came from, and which cameras get no forecast at all because their setting has no
+model (sports, since D-71 dropped sports forecasting).
+
+### What was done
+
+2026-12-11.
+
+- **The page never decides which setting has a model.** pfm lists what its registry serves at `GET /settings`
+  (`Forecaster.served()`: domain, word, head, step, window, `θ`; none without a model). Query passes it on at
+  `GET /forecasting/settings` (`app/forecasting.py`, `app/pfm_client.py`, `ForecastingSettingOut`), one row per
+  setting: `forecasting` yes or no, the word, the run id; 503 if pfm does not answer, login required. A setting added
+  to the registry later (D-72) loses its mark with no change in query or the page. New setting `PFM_BASE_URL`
+  (`http://pfm:8000` in `docker-compose.yml`, not in `depends_on`)
+- **Alerts carry their setting** (`app/alerts.py`): `domain` on every alert, worked out when read, in the same order
+  the clip vectors are tagged (`embed_jobs`): the alert's camera, else its video's camera, else the dataset the video
+  was loaded from (`dataset_manifest`); none if there is none. `GET /alerts?domain=` filters on it
+- **`GET /cameras/live`** gains each camera's `domain`, for the wall
+- **The page** (one shared piece, `frontend/src/components/setting-badge.tsx`: `useForecasting`, `SettingBadge`,
+  `SearchOnlyMark`):
+  - Cameras: a **Setting** column; the add/edit form's field is now called **Setting** (was "Domain") with the
+    three settings named, "(search only, no forecasting)" after one without a model, and a line under it saying what
+    the chosen setting gets. Adding and editing were already admin-only (the API refuses others; the buttons show
+    to admins only)
+  - Camera detail: the setting beside the state, with the mark
+  - Live monitoring: each tile's caption reads "location · setting", and a search-only camera carries the amber
+    mark **Search only, no forecasting**
+  - Alerts: a setting pill beside Forecaster/Rule, and a **Setting** filter beside Camera, Severity and Source
+  - If the settings list cannot be read, the mark is left out rather than guessed
+- **K-43** recorded: changing a camera's setting does not re-tag stored vectors, and an alert shows its footage's
+  current setting
+
+### Verification performed
+
+- **pfm:** `served()` lists surveillance and traffic for the two-head model; a sports setting added through
+  `run.json` appears with its word, window and `θ`; a head with no `θ` is left out (so the page would mark it). pfm
+  tests **35 passed**
+- **Query:** 4 new tests for `/forecasting/settings` (pfm stubbed): sports `forecasting: false` beside surveillance
+  (crime) and traffic (crash); a sports setting added to pfm's list loses the mark with no change here; no model
+  marks every setting; pfm down is 503, no login 401. 1 new alerts test: the camera's setting, none for a video with no
+  camera or manifest, traffic once the video has a CCD manifest row, filter by each setting, a bad value 422. The live
+  wall's test checks `domain`. `test_alerts`, `test_forecasting`, `test_live_state`, `test_camera_crud`: **80 passed**
+- **Whole suite** (`uv run pytest`): 909 passed, 1 skipped, **1 failed**: `test_dashboard` built `CameraLiveOut` rows by hand without the new `domain`. Fixed in the test (3 rows); `test_dashboard.py` then **11 passed**
+- **On the running stack** (`docker compose up -d`): pfm's real answer through query's client: model
+  `pfm-v5a-s1-e14`, surveillance (crime, `θ` 0.6281) and traffic (crash, `θ` 0.0581) forecast, **sports search
+  only**. The 19 alerts in the database read as surveillance 17 (13 rule, 4 model) and traffic 2 (model); the 10
+  cameras as surveillance 9, traffic 1
+- **Frontend:** `tsc --noEmit` clean; eslint on the changed files shows only the 4 older `window.location` warnings
+  in `api-client.ts`; `/alerts`, `/cameras`, `/cameras/1` and `/live` compile and answer 200 through nginx, no error in
+  the frontend log
+
+### Not verified
+
+- The pages were not looked at in a browser: no sports camera exists on the stack yet, so the mark has nothing to
+  show. OMNI-1107 registers one and keeps the screenshots
+- The query endpoint was called inside the container, not through nginx with a login (the tests cover the login)
+
+### Result
+
+A camera has a setting, chosen and edited by an admin; every alert shows the setting it came from and the list
+filters by it; a camera whose setting has no forecasting model carries "Search only, no forecasting" on the camera
+list, its page and the wall. Which settings have a model comes from pfm's registry, not from the page.

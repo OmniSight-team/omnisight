@@ -18,6 +18,7 @@ from app.datasets import router as datasets_router
 from app.embeddings import router as embeddings_router
 from app.deps import RENEWED_TOKEN_HEADER
 from app.extraction import mark_interrupted_extractions
+from app.forecasting import router as forecasting_router
 from app.logging_conf import configure_logging
 from app.metrics import router as metrics_router
 from app.nav import router as nav_router
@@ -73,6 +74,7 @@ app.include_router(cameras_router)
 app.include_router(dashboard_router)
 app.include_router(datasets_router)
 app.include_router(embeddings_router)
+app.include_router(forecasting_router)
 app.include_router(metrics_router)
 app.include_router(nav_router)
 app.include_router(search_router)

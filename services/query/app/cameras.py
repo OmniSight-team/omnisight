@@ -236,6 +236,7 @@ def live_cameras(db: Session) -> list[CameraLiveOut]:
                 name=camera.name,
                 location=camera.location,
                 group_name=camera.group_name,
+                domain=camera.domain,
                 state=state,
                 last_frame_at=last_frame_at,
             )

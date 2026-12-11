@@ -104,6 +104,16 @@ def health() -> dict:
     }
 
 
+@app.get("/settings")
+def served_settings() -> dict:
+    """The settings the model forecasts for, straight from the registry (OMNI-1106). No model: none, so every
+    setting is search only."""
+    return {
+        "model_run_id": None if forecaster is None else forecaster.run_id,
+        "settings": [] if forecaster is None else forecaster.served(),
+    }
+
+
 @app.get("/predict/{segment_id}")
 def predict(segment_id: int) -> dict:
     """The forecast at a stored segment (OMNI-910): `{event_coming, score, theta, domain, model_run_id}`."""

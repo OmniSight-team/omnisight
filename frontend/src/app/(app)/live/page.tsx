@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { SearchOnlyMark, searchOnly, useForecasting } from "@/components/setting-badge";
 import {
   type Alert,
   ApiError,
+  SETTING_LABELS,
   fetchCameraPreview,
   type LiveCamera,
   type LiveState,
@@ -243,6 +245,7 @@ function CameraTile({
   onOpen,
   alert,
   pin,
+  noForecast,
 }: {
   camera: LiveCamera;
   visible: boolean;
@@ -250,6 +253,8 @@ function CameraTile({
   onOpen: () => void;
   // The camera's newest unreviewed model alert, if any (OMNI-919).
   alert: Alert | undefined;
+  // The camera's setting has no forecasting model (OMNI-1106): searched, never forecast.
+  noForecast: boolean;
   pin: Omit<React.ComponentProps<typeof PinControl>, "name">;
 }) {
   const [src, setSrc] = useState<string | null>(null);
@@ -430,7 +435,10 @@ function CameraTile({
       </div>
       <figcaption className="px-3 py-2">
         <p className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-50">{camera.name}</p>
-        <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{camera.location}</p>
+        <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+          {camera.location} · {SETTING_LABELS[camera.domain]}
+        </p>
+        {noForecast && <SearchOnlyMark className="mt-1" />}
       </figcaption>
     </figure>
   );
@@ -440,6 +448,7 @@ export default function LiveMonitoringPage() {
   const visible = useDocumentVisible();
   const now = useNow(visible);
   const [cameras, setCameras] = useState<LiveCamera[] | null>(null);
+  const forecasting = useForecasting();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [group, setGroup] = useState<string>(ALL_GROUPS);
   // Remembered per browser (OMNI-512). Read once, when the page first renders: the
@@ -614,6 +623,7 @@ export default function LiveMonitoringPage() {
               now={now}
               onOpen={() => setEnlarged(camera.camera_id)}
               alert={alertsByCamera[camera.camera_id]}
+              noForecast={searchOnly(forecasting, camera.domain)}
               pin={{
                 pinnedSlot: pins[String(camera.camera_id)],
                 pageStart: current * tilesPerPage,

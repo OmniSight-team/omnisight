@@ -113,6 +113,28 @@ export async function getNavRoutes(): Promise<NavRoute[]> {
 export type CameraStatus = "registered" | "connected" | "unreachable" | "disabled";
 export type CameraDomain = "surveillance" | "sports" | "traffic";
 
+// A camera's setting, as the page words it (OMNI-1106).
+export const SETTING_LABELS: Record<CameraDomain, string> = {
+  surveillance: "Surveillance",
+  sports: "Sports",
+  traffic: "Traffic",
+};
+
+// Whether the served model forecasts for a setting (OMNI-1106). The answer is the
+// forecasting service's own list (D-72), so a setting given a model later loses its
+// "search only" mark without a change here.
+export interface ForecastingSetting {
+  domain: CameraDomain;
+  forecasting: boolean;
+  // What is forecast ("crime", "crash"); null when not forecasting.
+  event: string | null;
+  model_run_id: string | null;
+}
+
+export async function getForecastingSettings(): Promise<ForecastingSetting[]> {
+  return request<ForecastingSetting[]>("/forecasting/settings");
+}
+
 export interface Camera {
   id: number;
   name: string;
@@ -225,6 +247,7 @@ export interface LiveCamera {
   name: string;
   location: string;
   group_name: string;
+  domain: CameraDomain;
   state: LiveState;
   // When the newest frame arrived (ISO time); null when there is no preview.
   last_frame_at: string | null;
@@ -709,6 +732,8 @@ export interface Alert {
   id: number;
   camera_id: number | null;
   camera_name: string | null;
+  // The setting the alert came from (OMNI-1106); null when its footage has none.
+  domain: CameraDomain | null;
   video_id: number | null;
   video_name: string | null;
   segment_id: number | null;
@@ -738,6 +763,7 @@ export interface AlertFilters {
   camera_id?: number;
   severity?: AlertSeverity;
   source?: AlertSource;
+  domain?: CameraDomain;
   sort?: "newest" | "soonest";
   limit?: number;
 }

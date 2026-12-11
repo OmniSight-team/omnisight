@@ -102,9 +102,9 @@ All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommi
 
 ## OMNI-1106 · The page: settings on cameras and alerts · Wed 9 – Thu 10 Dec
 
-- [ ] Camera registration chooses a **setting** (traffic, surveillance, sports), editable by an admin
-- [ ] Alerts show **which setting** produced them and can be **filtered** by it
-- [ ] A clear mark on a camera whose setting has **no forecasting model** ("search only, no forecasting"), e.g. sports
+- [x] Camera registration chooses a **setting** (traffic, surveillance, sports), editable by an admin
+- [x] Alerts show **which setting** produced them and can be **filtered** by it
+- [x] A clear mark on a camera whose setting has **no forecasting model** ("search only, no forecasting"), e.g. sports
 
 ## OMNI-1107 · Proof: two settings, one service · Fri 11 Dec
 

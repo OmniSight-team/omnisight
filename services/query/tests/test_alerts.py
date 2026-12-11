@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from app.db import SessionLocal
 from app.main import app
-from app.models import Alert, Camera, Segment, User, Video
+from app.models import Alert, Camera, DatasetManifest, Segment, User, Video
 from app.security import hash_password
 from fastapi.testclient import TestClient
 from omnisight_common import (
@@ -23,6 +23,7 @@ from omnisight_common import (
     VideoSource,
     VideoStatus,
 )
+from omnisight_common.datasets import AnnotationSource
 from sqlalchemy.exc import IntegrityError
 
 client = TestClient(app)
@@ -150,6 +151,27 @@ def test_filters_by_camera_and_by_video(footage):
     h = _headers(Role.OPERATOR)
     assert _ids(client.get(f"/alerts?camera_id={footage['camera']}", headers=h)) == [footage["rule_old"], footage["dismissed"]]
     assert _ids(client.get(f"/alerts?video_id={footage['video']}", headers=h)) == [footage["model_late"], footage["model_soon"]]
+
+
+def test_each_alert_shows_its_setting_and_can_be_filtered_by_it(footage):
+    """OMNI-1106: the camera's setting; for a video, the dataset it was loaded from (no camera, no manifest: none)."""
+    h = _headers(Role.OPERATOR)
+    by_id = {a["id"]: a["domain"] for a in client.get("/alerts", headers=h).json()}
+    assert (by_id[footage["rule_old"]], by_id[footage["model_late"]]) == ("surveillance", None)
+    with SessionLocal() as s:
+        s.add(DatasetManifest(dataset="omni1106", clip_key="omni1106/1", domain=Domain.TRAFFIC, video_id=footage["video"],
+                              annotation_source=AnnotationSource.CCD_BINLABELS, video_relpath="x.mp4"))
+        s.commit()
+    try:
+        assert _ids(client.get("/alerts?domain=traffic", headers=h)) == [footage["model_late"], footage["model_soon"]]
+        assert _ids(client.get("/alerts?domain=surveillance", headers=h)) == [footage["rule_old"], footage["dismissed"]]
+        assert _ids(client.get("/alerts?domain=sports", headers=h)) == []
+        assert client.post(f"/alerts/{footage['model_soon']}/confirm", headers=h).json()["domain"] == "traffic"
+        assert client.get("/alerts?domain=space", headers=h).status_code == 422
+    finally:
+        with SessionLocal() as s:
+            s.query(DatasetManifest).filter(DatasetManifest.dataset == "omni1106").delete()
+            s.commit()
 
 
 def test_a_bad_filter_value_is_refused(footage):

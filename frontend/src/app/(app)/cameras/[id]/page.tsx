@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { SettingBadge, useForecasting } from "@/components/setting-badge";
 import {
   ApiError,
   type Camera,
@@ -175,6 +176,7 @@ export default function CameraDetailPage() {
   const cameraId = Number(params.id);
 
   const [camera, setCamera] = useState<Camera | null>(null);
+  const forecasting = useForecasting();
   const [stats, setStats] = useState<CameraStats | null>(null);
   const [frames, setFrames] = useState<CameraFrame[]>([]);
   const [droppingNow, setDroppingNow] = useState(false);
@@ -298,6 +300,7 @@ export default function CameraDetailPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="truncate text-lg font-semibold text-zinc-900 dark:text-zinc-50">{camera.name}</h1>
                 <StatusPill view={view} reconnecting={capturing} />
+                <SettingBadge domain={camera.domain} forecasting={forecasting} />
               </div>
               <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                 {camera.location} · {camera.group}
