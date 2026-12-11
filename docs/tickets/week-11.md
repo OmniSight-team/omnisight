@@ -72,11 +72,11 @@ All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommi
 
 ## OMNI-1103 · Colab: source backbone, transfer and scratch · Wed 9 Dec
 
-- [ ] One notebook, the existing vectors on Drive (no encoding):
+- [x] One notebook, the existing vectors on Drive (no encoding):
   1. the **CCD-only backbone** (3 seeds)
   2. **transfer:** each seed's frozen backbone + fresh UCF-Crime head on the slice
   3. **scratch:** the same architecture from random weights on the same slice, the same seeds and budget
-- [ ] **Validation only:** each arm's within-window AUC, flat-line, per-window AUC, AP, and the frozen-backbone check
+- [x] **Validation only:** each arm's within-window AUC, flat-line, per-window AUC, AP, and the frozen-backbone check
       printed for every run; the lift and its seed spread in one table. New run ids and folders; served run untouched
 
 ## OMNI-1104 · Held-out once: SM-5, TC-5 complete · Thu 10 Dec

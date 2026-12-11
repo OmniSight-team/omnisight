@@ -231,8 +231,23 @@ the served run's folder (`models/pfm/v5-a/`) is not touched.
 
 ### Not verified
 
-- The Colab run itself: Ahmad runs it (the branch must be pushed first, the notebook clones it from GitHub)
+- Held-out: not read here, by design (OMNI-1104)
+- Why both arms rank far seconds above close ones for much of training (K-42): the shortened-window cause is a
+  count of the windows file, not a test
 
 ### Result
 
-Pending: the Colab run.
+**The Colab run (2026-12-11):** Ahmad ran it on a **Tesla T4** at `41ae539`, one session. Sources stopped early
+after 34-38 epochs (CCD within-window AUC 0.990-0.993); each arm ran its 120 epochs (about 80 s transfer, 143 s scratch
+per seed). The frozen check was **True** on all three transfer seeds.
+
+- **D-71's rule is met on validation:** transfer 0.6238 against scratch 0.5354, +0.0883, beyond the larger spread
+  (0.0701), lift **+16.5%**. Numbers in `results.md` (OMNI-1103) and its scoreboard row. This is not SM-5: held-out
+  decides, once, in OMNI-1104, and nothing is changed before it
+- **Said openly beside it:** per-window AUC, AP and pooled AUC favour scratch; transfer wins only on ranking the
+  seconds inside a window, and only in its first epochs (chosen epoch 4 on every seed), after which it falls far below
+  chance. Scratch starts far below chance and climbs to about 0.5. Checked after the run: 73% of the training event
+  windows are shortened against 29% of the normal ones (80% in the slice), so sequence length alone says "event",
+  the probable cause. Recorded as **K-42**
+- Scratch's `θ_d` is about 0.99996 (saturated scores); it does not change an AUC but matters for TC-5's false alarms
+  and lead time
