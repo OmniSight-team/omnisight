@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from qdrant_client import QdrantClient, models
 from sqlalchemy import Engine, text
 
-from pfm.forecaster import HEADS, Forecaster, Head
+from pfm.forecaster import Forecaster, Head
 
 log = logging.getLogger(__name__)
 
@@ -143,8 +143,8 @@ class Scorer:
             if self.counts.get(footage) == count:
                 continue
             first = self._points_one(footage)
-            serve = HEADS.get(first) if first is not None else None
-            if serve is not None and serve.head in self.forecaster.thresholds:
+            serve = self.forecaster.serving(first)  # the settings registry (OMNI-1105)
+            if serve is not None:
                 self._score(footage, serve)
                 with self.engine.begin() as conn:
                     raised += self._raise(conn, footage, serve, self.forecaster.thresholds[serve.head])

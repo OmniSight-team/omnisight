@@ -372,6 +372,22 @@ class Sm1Out(BaseModel):
     measured_at: datetime
 
 
+class Sm5Out(BaseModel):
+    """OMNI-1105: one row of SM-5 as measured on held-out (D-71, OMNI-1104). `seed` None is the mean over the seeds,
+    the row D-71 judges (`passes`)."""
+
+    held_out_domain: str
+    # Held-out within-window AUC of the frozen-backbone transfer arm, and of the same model trained from scratch.
+    transfer_acc: float
+    scratch_acc: float
+    # (transfer - scratch) / scratch x 100.
+    lift_pct: float
+    # The arms' training budget: the slice (videos, samples) and the training (epochs, steps).
+    budget: dict[str, int]
+    seed: int | None
+    passes: bool | None = None
+
+
 class EmbeddingStatusOut(BaseModel):
     """OMNI-705: one video's (or one camera's live) admitted frames against their vectors."""
 

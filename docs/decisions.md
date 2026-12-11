@@ -74,6 +74,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-68 | How the served forecaster reads a window from stored footage: grid points back from the segment's time (UCF-Crime 1 s, the last 30 s; CCD 0.5 s, the last 5 s), each the latest kept frame's clip vector in the step before it, stopping at a gap or the footage's start; the answer is `event_coming`, `score`, `θ_d`, the domain word, no event type and no time | 2026-11-28 | Agreed (OMNI-910) |
 | D-69 | How the model raises alerts: every footage with clip vectors scored (D-68's window), a second warns at `1 − p(Normal) ≥ θ_d`; one alert per run of warning seconds, at its first; "Event coming: crime / crash", the score as confidence, no time; severity crash high, crime high from 0.90 else medium | 2026-11-29 | Agreed (OMNI-911) |
 | D-71 | **Deviation** (SM-5): traffic (CCD) → surveillance (UCF-Crime); a CCD-only backbone frozen with a fresh head against the same model from scratch, both on 10% of UCF-Crime's training videos, 3 seeds, 120 epochs each; held-out within-window AUC, lift ≥ 10% and beyond the seed spread | 2026-12-08 | Agreed (written before training); SM-5 pass on held-out, +68.3% (OMNI-1104) |
+| D-72 | A setting is one registry entry on the loaded forecaster (head, word, window, alarm line); a new one comes in the run's `run.json` with a head trained on the served backbone, frozen, checked by digest; it never replaces an entry or a head | 2026-12-11 | Done (OMNI-1105) |
 
 ---
 
@@ -2025,3 +2026,20 @@ passes.** Said beside it: scratch is below chance on held-out (K-42), so the rat
 poor; per-window AUC, AP and pooled AUC lean slightly to transfer on held-out (they leaned to scratch on validation),
 and neither arm tells crime windows from normal ones. The reverse direction was not run. Nothing above is changed by
 the result.
+
+## D-72 · A new setting is a registry entry, its head on the served backbone · 2026-12-11
+
+OMNI-1105, for NFR-6b ("new prediction types can be added without changing existing parts").
+
+- **The registry:** the forecaster holds one entry per footage domain: the model's head, the word an alert shows, the
+  window (D-68) and the alarm line `θ_d`. The forecast, the scorer and the replay find a domain's entry only through
+  `Forecaster.serving`; a domain with no entry, or whose head has no `θ_d`, gets no forecast and no alert. The
+  entries start from the two built in (surveillance, traffic) and the run's thresholds, so the served run is unchanged
+- **Adding a setting:** an entry in the run's `run.json` (`settings`: domain, head, word, step, window, `θ_d`, a head
+  file). The head is trained on the **served run's backbone, frozen** (OMNI-1102's option, the transfer arm of D-71),
+  so nothing shared moves; its file carries that backbone's digest and is refused on any other. An entry never
+  replaces a domain or a head
+- **Why not a new model per setting:** one service, one backbone in memory, and the existing heads' answers stay
+  bit-identical (tested: a fake sports head added, surveillance and traffic forecasts equal field for field)
+- **Not built:** training a head for a real new setting; sports stays without one (search only)
+

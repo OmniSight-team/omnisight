@@ -90,14 +90,14 @@ All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommi
 
 ## OMNI-1105 · Several settings behind one service · Tue 8 – Wed 9 Dec
 
-- [ ] `GET /predict/{segment_id}` routes by the camera's (footage's) domain to its head [FR-5] (exists: checked and
+- [x] `GET /predict/{segment_id}` routes by the camera's (footage's) domain to its head [FR-5] (exists: checked and
       tested again)
-- [ ] **A new setting is a registry entry** (head, alarm line, window) loaded from the run, with no change to existing
+- [x] **A new setting is a registry entry** (head, alarm line, window) loaded from the run, with no change to existing
       heads [NFR-6b]; a test registers a fake head and the others answer exactly as before
-- [ ] **Per-domain alarm lines** from the served run (exists: checked)
-- [ ] **A camera in a setting without a model raises no alert**, never a nonsense one (sports; exists from D-68:
+- [x] **Per-domain alarm lines** from the served run (exists: checked)
+- [x] **A camera in a setting without a model raises no alert**, never a nonsense one (sports; exists from D-68:
       tested again)
-- [ ] `GET /metrics/sm5` → `[{held_out_domain, transfer_acc, scratch_acc, lift_pct, budget, seed}]`, read-only, from
+- [x] `GET /metrics/sm5` → `[{held_out_domain, transfer_acc, scratch_acc, lift_pct, budget, seed}]`, read-only, from
       the recorded results (filled after OMNI-1104)
 
 ## OMNI-1106 · The page: settings on cameras and alerts · Wed 9 – Thu 10 Dec

@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 import torch
 
-from pfm.forecaster import HEADS, Forecaster, NoClipVector, NoModelForDomain, grid_window
-from pfm.model import PFM, Config
+from pfm.forecaster import HEADS, Forecaster, Head, NoClipVector, NoModelForDomain, grid_window, head_file
+from pfm.model import PFM, Config, backbone_digest
 
 
 def test_grid_window_takes_the_latest_frame_of_each_step_and_stops_at_a_gap():
@@ -104,3 +104,81 @@ def test_forecast_refuses_a_segment_without_a_vector_or_a_domain_without_a_model
         f.forecast(FakeQdrant(_points("surveillance")), "clip_vectors", 999)
     with pytest.raises(NoModelForDomain):
         f.forecast(FakeQdrant(_points("sports")), "clip_vectors", 3)
+
+
+def _fake_head(f: Forecaster, path, digest=None, seed: int = 5) -> torch.nn.Linear:
+    """A sports head (a linear layer on the backbone's width), saved as a new setting's head file."""
+    torch.manual_seed(seed)
+    layer = torch.nn.Linear(f.model.config.width, 3)
+    head_file(path, layer, digest if digest is not None else backbone_digest(f.model))
+    return layer
+
+
+def _footage():
+    return FakeQdrant({**_points("surveillance"), **_points("traffic", footage="video:2", id0=100,
+                                                            times=[k / 2 for k in range(40)]),
+                       **_points("sports", footage="video:3", id0=200)})
+
+
+def test_a_new_setting_is_a_registry_entry_and_the_others_answer_exactly_as_before(tmp_path):
+    """NFR-6b (OMNI-1105): a fake sports setting (its head, alarm line and window) added through the run's record;
+    surveillance and traffic give bit-identical answers, and every existing weight is unchanged."""
+    _model(tmp_path)
+    before = Forecaster.load(tmp_path)
+    q = _footage()
+    old = {i: before.forecast(q, "clip_vectors", i) for i in (39, 20, 139, 110)}
+    weights = {k: v.clone() for k, v in before.model.state_dict().items()}
+    with pytest.raises(NoModelForDomain):
+        before.forecast(q, "clip_vectors", 239)  # sports: no setting yet
+
+    layer = _fake_head(before, tmp_path / "sports_head.pt")
+    run = json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
+    run["settings"] = [{"domain": "sports", "head": "sports_fake", "event": "goal", "step_s": 1.0, "window_s": 20.0,
+                        "theta": 0.4, "file": "sports_head.pt"}]
+    (tmp_path / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    after = Forecaster.load(tmp_path)
+
+    for i, forecast in old.items():
+        assert after.forecast(q, "clip_vectors", i) == forecast  # every field, the score bit for bit
+    assert all(torch.equal(after.model.state_dict()[k], v) for k, v in weights.items())
+    assert after.thresholds == {"ucf_crime": 0.5, "ccd": 0.25, "sports_fake": 0.4}
+    goal = after.forecast(q, "clip_vectors", 239)
+    assert (goal.domain, goal.theta, goal.vectors) == ("goal", 0.4, 20)  # its own word, alarm line and window
+    with torch.no_grad():  # the score is the new head's on the shared backbone
+        x = torch.tensor(np.array([q.points[i][1] for i in range(220, 240)]), dtype=torch.float32).unsqueeze(0)
+        h = after.model.backbone_out(x, torch.ones(1, 20, dtype=torch.bool))
+        expected = 1 - torch.softmax(layer(h)[:, :-1], -1)[0, 0].item()
+    assert goal.score == pytest.approx(expected, abs=1e-6) and goal.event_coming == (goal.score >= 0.4)
+
+
+def test_a_setting_never_replaces_another_and_a_head_from_another_backbone_is_refused(tmp_path):
+    _model(tmp_path)
+    f = Forecaster.load(tmp_path)
+    head = torch.nn.Linear(f.model.config.width, 3).state_dict()
+    with pytest.raises(ValueError, match="never replaces"):
+        f.add_setting("surveillance", Head("other", "x", 1.0, 30.0), 0.5, head)
+    with pytest.raises(ValueError, match="never replaces"):
+        f.add_setting("sports", Head("ucf_crime", "x", 1.0, 30.0), 0.5, head)  # an existing head's name
+    with pytest.raises(ValueError, match="no head"):
+        f.add_setting("sports", Head("nothing", "x", 1.0, 30.0), 0.5)
+    assert f.serving("sports") is None and f.serving(None) is None
+    assert f.serving("surveillance") == HEADS["surveillance"]
+
+    _fake_head(f, tmp_path / "sports_head.pt", digest={"project.weight": "not this backbone"})
+    run = json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
+    run["settings"] = [{"domain": "sports", "head": "sports_fake", "event": "goal", "step_s": 1.0, "window_s": 30.0,
+                        "theta": 0.4, "file": "sports_head.pt"}]
+    (tmp_path / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    with pytest.raises(ValueError, match="another backbone"):
+        Forecaster.load(tmp_path)
+
+
+def test_a_domain_whose_head_has_no_alarm_line_is_not_served(tmp_path):
+    _model(tmp_path)
+    run = json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
+    run["thresholds"] = {"ucf_crime": 0.5}  # traffic's head exists in the model, but the run gives it no θ
+    (tmp_path / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    f = Forecaster.load(tmp_path)
+    assert f.serving("traffic") is None and f.serving("surveillance") is not None
+    with pytest.raises(NoModelForDomain):
+        f.forecast(_footage(), "clip_vectors", 139)

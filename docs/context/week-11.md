@@ -309,3 +309,63 @@ run ids against OMNI-1103, the transfer backbones against their sources, the ser
 - **SM-2 per domain:** UCF-Crime 0.7851, CCD 0.9967, the same as recorded to four decimals
 - Written the same day: `results.md` (SM-5 and TC-5 rows, SM-2's row, the OMNI-1104 entry), D-71's result in
   `decisions.md`, K-42's held-out line. Nothing in D-71 was changed after the numbers
+
+---
+
+## OMNI-1105 · Several settings behind one service
+
+### Why this ticket exists
+
+FR-5 asks for one forecasting service that serves several settings, each with its own head, and NFR-6b for a new
+setting to be added without changing the existing ones. The routing by domain, the per-domain alarm lines and "no
+model, no alert" were built in slices 9-10; this ticket checks them again, makes a new setting a registry entry, and
+serves SM-5's result read-only for the page (OMNI-1107).
+
+### What was done
+
+2026-12-11.
+
+- **The settings registry** (`services/pfm/pfm/forecaster.py`, D-72): `Forecaster.settings` holds one entry per
+  domain (head, word, step, window); `serving(domain)` returns it only if the model has the head and the run gives it
+  an alarm line. The forecast, the scorer (`scorer.py`) and the replay (`replay.py`) now ask `serving` instead of the
+  fixed `HEADS` table. `add_setting` adds an entry, with a new head's weights if given, and refuses an existing domain
+  or head. `Forecaster.load` adds the run's `settings` from `run.json`; a head file (`head_file`) carries the digest of
+  the backbone it was trained on and is refused on another
+- **`backbone_digest` moved** from `scripts/train_pfm.py` into `services/pfm/pfm/model.py`, so the service and the
+  training scripts share one copy (`train_pfm` imports it, so OMNI-1102's tests and the notebooks are unchanged)
+- **`GET /metrics/sm5`** (`services/query/app/metrics.py`, `Sm5Out`): reads `services/query/app/sm5_result.json`,
+  written by `scripts/write_sm5_result.py` from OMNI-1104's held-out record. One row per seed and one with `seed` null
+  (the means, D-71's lift, `passes`): `held_out_domain`, `transfer_acc`, `scratch_acc`, `lift_pct`, `budget`, `seed`,
+  `passes`. Needs a login, GET only, like `/metrics/sm1`
+- **The test fake** in `services/pfm/tests/test_scorer.py` got a `serving` method (the scorer now calls it)
+
+### Verification performed
+
+- **Routing by domain [FR-5]:** the existing test (surveillance → `ucf_crime`, 30 points, `θ` 0.5, "crime"; traffic →
+  `ccd`, 10 points, "crash") passes; sports → `NoModelForDomain`, which `/predict` answers 422
+- **A new setting [NFR-6b]:** a fake sports head (a random linear layer on the backbone's width) saved with the
+  backbone's digest and listed in `run.json`; after loading, the surveillance and traffic forecasts are **equal field
+  for field** to before (score bit for bit), every existing weight is unchanged, and sports answers with its own word
+  ("goal"), alarm line (0.4) and window (20 points), its score the new head's on the shared backbone. A second entry for
+  an existing domain or head is refused; a head file with another backbone's digest is refused at load; a head with no
+  alarm line is not served
+- **Per-domain alarm lines from the served run:** `Forecaster.load(models/trained/pfm)` gives `pfm-v5a-s1-e14` with
+  CCD 0.0581 and UCF-Crime 0.6281; `serving` gives surveillance and traffic their heads and sports none
+- **No model, no alert:** the scorer's test with a sports camera's footage raises nothing (passes, through `serving`)
+- **`GET /metrics/sm5`:** 3 new tests: the committed file served as rows for seeds 0, 1, 2 and the mean (0.6771,
+  0.4022, +68.3%, passes, the budget 98 videos / 6,510 samples / 120 epochs / 3,120 steps), each seed's lift equal to
+  its own numbers; 404 with a message before a file exists; 401 without a login; 405 on POST
+- Tests: `services/pfm/tests` **35 passed**; `services/query/tests/test_metrics.py` **6 passed**; the PFM script tests
+  (transfer, model, held-out) **41 passed**. Docker Desktop was started for the database
+
+### Not verified
+
+- `/predict` and `/metrics/sm5` were not called on the running stack (only Postgres and Qdrant were up); OMNI-1107
+  shows both from the running service
+- No real new setting was trained; the fake head proves the mechanism only
+
+### Result
+
+One service serves surveillance and traffic through a registry; a new setting is an entry in the run's record with a
+head on the frozen served backbone, and the others answer exactly as before. SM-5's held-out result is served
+read-only at `GET /metrics/sm5`.

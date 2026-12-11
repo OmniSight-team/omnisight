@@ -34,7 +34,6 @@ changed. A run on one domain is `data` with that domain only; a run on some vide
 Run from `notebooks/pfm_train_gpu.ipynb` on Colab. Locally: `uv run pytest scripts/tests/test_pfm_model.py`.
 """
 
-import hashlib
 import math
 import os
 import sys
@@ -45,7 +44,15 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pfm_model import CLASSES, PFM, Config, class_names, loss, ranking_loss
+from pfm_model import (  # backbone_digest re-exported for the notebooks and tests
+    CLASSES,
+    PFM,
+    Config,
+    backbone_digest,
+    class_names,
+    loss,
+    ranking_loss,
+)
 from pfm_samples import Store
 
 FALSE_ALARM = 0.10
@@ -146,12 +153,6 @@ def _but_epochs(config: dict) -> dict:
 
 
 ARCHITECTURE = ("input_dim", "max_length", "width", "layers", "heads", "ff", "input")  # what a backbone must share
-
-
-def backbone_digest(model: PFM) -> dict[str, str]:
-    """The SHA-256 of every backbone tensor's bytes, by name (D-71): equal digests mean bit-identical weights."""
-    return {n: hashlib.sha256(p.detach().cpu().contiguous().numpy().tobytes()).hexdigest()
-            for n, p in model.backbone_parameters()}
 
 
 def start_from_backbone(model: PFM, path: Path, device="cpu") -> dict:

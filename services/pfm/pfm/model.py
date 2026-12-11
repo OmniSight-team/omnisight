@@ -45,6 +45,7 @@ heads learn. Off by default, and in every older checkpoint.
 Every setting is in `Config`, saved with each checkpoint.
 """
 
+import hashlib
 import math
 from dataclasses import asdict, dataclass, field
 
@@ -168,6 +169,12 @@ class PFM(nn.Module):
         """`(logits, Δt)` from domain `domain`'s head: logits (n, |C_d|), Δt (n,) in seconds."""
         out = self.heads[domain](self.backbone_out(x, mask))
         return out[:, :-1], F.softplus(out[:, -1])
+
+
+def backbone_digest(model: PFM) -> dict[str, str]:
+    """The SHA-256 of every backbone tensor's bytes, by name (D-71): equal digests mean bit-identical weights."""
+    return {n: hashlib.sha256(p.detach().cpu().contiguous().numpy().tobytes()).hexdigest()
+            for n, p in model.backbone_parameters()}
 
 
 def kappa(p: torch.Tensor) -> torch.Tensor:
