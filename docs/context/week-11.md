@@ -185,3 +185,54 @@ transfer arm would be a fine-tuned model and SM-5 would measure something else.
 
 The training code can make the CCD-only source, the frozen-backbone transfer arm and the scratch arm on the slice,
 and the backbone is proved bit-identical after training. Old checkpoints load as before.
+
+---
+
+## OMNI-1103 · Colab: source backbone, transfer and scratch
+
+### Why this ticket exists
+
+D-71's three parts (the CCD-only source, the transfer arm and the scratch arm) have to be trained on a GPU with the
+vectors already on Drive, and each arm's epoch chosen on validation, before held-out is touched once in OMNI-1104.
+
+### What was done
+
+2026-12-11. **`notebooks/sm5_transfer_gpu.ipynb`**, five cells, built on OMNI-1102's code (`pfm_transfer`,
+`train_pfm`) so the notebook holds no settings of its own:
+
+1. **Setup:** clones `slice-11-transfer` from GitHub, mounts Drive, requires a GPU
+2. **The vectors:** CCD's train and validation, and UCF-Crime's **slice and validation only** (held-out is never
+   read), copied from `embeddings/pfm/{domain}/internvideo2/` once. The UCF-Crime training data is
+   `of_videos(slice)`, which fails if any of the 98 videos has no sample. `α` per D-71 (UCF-Crime's from the slice).
+   The budget is computed and printed: **6,510 slice samples (1,236 event), 26 steps per epoch, 3,120 steps** in
+   120 epochs
+3. **Source:** CCD only, seeds 0, 1, 2, up to 120 epochs, patience 30, epoch by CCD's within-window AUC with CCD's
+   flat-line ≤ 0.60. `models/pfm/sm5-src/seed*/`
+4. **Arms:** per seed, transfer (the seed's source `best.pt`, frozen, a fresh head) then scratch, exactly 120 epochs,
+   epoch by UCF-Crime validation. After each transfer run the **frozen-backbone check**: the SHA-256 of every
+   backbone tensor of its `last.pt` and `best.pt` against the source's; the notebook stops if one differs. A seed
+   whose source has no `best.pt` gets no transfer run, and this is printed. `models/pfm/sm5-transfer/`, `sm5-scratch/`
+5. **Validation table:** per part and seed the run id, epochs trained, within-window AUC, flat-line, per-window AUC,
+   AP, mTTA, false-alarm share, `θ_d`, the frozen check and the windows counted; then the lift on validation
+   (means, spreads, difference, lift %, beyond the spread or not, ≥ 10% or not) and the budget. All of it, with every
+   epoch's history and the configs, in `results/sm5_validation.json` on Drive
+
+Every run is resumable: Run all again continues each run where it stopped. Run ids `pfm-sm5-{src,tr,sc}-s{seed}-e{epoch}`;
+the served run's folder (`models/pfm/v5-a/`) is not touched.
+
+### Verification performed
+
+- **Local smoke run of the notebook's own cells 2-5** (CPU, real vectors from Drive; few videos: 10 CCD train,
+  8 CCD validation, the 98 slice videos, 16 UCF-Crime validation; seeds 0 and 1; 2 epochs; outputs in the session's
+  scratchpad, not Drive): every part trained, the frozen check passed on both transfer seeds (`last.pt` and `best.pt`),
+  the table and the lift printed, the JSON was written. A second run resumed every run after epoch 2 and gave the
+  same table. The numbers mean nothing as results (a few videos, 2 epochs)
+- The first smoke run stopped at printing "≥" on the Windows console (cp1255); the notebook now prints ">="
+
+### Not verified
+
+- The Colab run itself: Ahmad runs it (the branch must be pushed first, the notebook clones it from GitHub)
+
+### Result
+
+Pending: the Colab run.
