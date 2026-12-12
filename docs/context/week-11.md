@@ -492,3 +492,39 @@ On the running stack one forecasting service raised a crash alert for the traffi
 surveillance camera, each from its own head, at the times OMNI-919 measured; the sports camera raised none and is
 marked "Search only, no forecasting" on the wall, the camera list and the form. `GET /metrics/sm5` serves SM-5's
 held-out result (+68.3%, pass).
+
+## OMNI-1108 · Docs and merge
+
+### Why this ticket exists
+
+Close the sprint: the tracker says where FR-5, NFR-6b, SM-2, SM-5 and TC-5 stand after it, the architecture page
+shows how settings, heads and the transfer test fit together, and the branch goes into `master` with the suite green.
+
+### What was done
+
+2026-12-12.
+
+- **`docs/requirements-tracker.md`:** FR-5 (several settings behind one service, the stack's alerts, **sports
+  forecasting dropped** with the supervisor because SoccerNet's download is blocked and very large; still Partial:
+  two settings of three, no event type), NFR-6b (Pass with a fake head, OMNI-1105; was empty), SM-2 (per domain:
+  UCF-Crime 0.7851, CCD 0.9967), SM-5 (revised by D-71, +68.3% on held-out, Pass, preliminary; was empty), TC-5
+  (complete in one run, **Measured**: it has no pass mark of its own; was Partial)
+- **`docs/architecture/slice-11-settings.md`** (new): one diagram of the served model (backbone, a head per setting,
+  the registry, the run's `settings`), the routes the page reads, and the Colab transfer test (source, frozen-backbone
+  and scratch arms, the slice, held-out once), with the points to know when reading it
+- `docs/architecture/slice-09-10-forecast.md` is an empty file in the repo; not this ticket's, left as it is
+
+### Verification performed
+
+- `uv run pytest` (Postgres and the stack up): **910 passed, 1 skipped, 0 failed** (10 min 15 s)
+- Each tracker number checked against its `results.md` entry (OMNI-1104, OMNI-1105, OMNI-1107)
+
+### Not verified
+
+- The Mermaid diagram was not rendered; it was checked by reading only
+- The merge into `master` is Ahmad's (the third box stays open until he merges)
+
+### Result
+
+The tracker and the architecture page are up to date for sprint 11 and the whole suite passes; the branch is ready
+to merge.

@@ -115,8 +115,8 @@ All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommi
 
 ## OMNI-1108 · Docs and merge · Sat 12 Dec
 
-- [ ] `requirements-tracker.md`: FR-5, NFR-6b, SM-2, SM-5, TC-5 updated; sports forecasting marked dropped, with why
-- [ ] `docs/architecture/`: settings, heads and the transfer protocol
+- [x] `requirements-tracker.md`: FR-5, NFR-6b, SM-2, SM-5, TC-5 updated; sports forecasting marked dropped, with why
+- [x] `docs/architecture/`: settings, heads and the transfer protocol
 - [ ] `uv run pytest` passes; Ahmad merges into `master`
 
 ---
