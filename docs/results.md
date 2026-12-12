@@ -35,6 +35,7 @@ are in `known-issues.md`; how the work went is in `context/`.
 | Model alerts (OMNI-911, D-69; FR-5) | On held-out clips added to the product, the model raises "event coming" with the right domain before the event | CCD `Crash-1500/000284`: crash alert at 1.5 s, crash at 4.6 s (3.1 s before). UCF-Crime `Shoplifting027`: crime alerts at 15.6 s and 18.7 s, event at 36 s; none after it. Two clips, preliminary | **Pass** (two alerts for one lead-up: K-39) | 2026-11-29 | OMNI-911 |
 | TC-5, first half | Sliding windows on held-out UCF-Crime (30 s, 60 s) and CCD: top-3 and lead time per clip | 1,273 windows, one row each (`results/omni906_windows.csv`): UCF-Crime top-3 48.6% / 45.0%, lead 18.5 / 27.5 s; CCD top-3 100%, lead 3.44 s | **Done** (produced per clip) | 2026-11-27 | OMNI-906 |
 | TC-5, complete (FR-5) | One run, a row per held-out window: accuracy (within-window AUC), lead time, false positives, and transfer to another setting (the transfer gain) | 1,199 windows (`results/tc5_heldout_windows.csv`), the served `pfm-v5a-s1-e14`: UCF-Crime 30 s within-window AUC 0.807, lead 20.9 s, 4.7% false positives; 60 s 0.763, 24.8 s, 8.0%; CCD 0.997, 2.74 s, 11.1%. Transfer gain on UCF-Crime: +0.427 (30 s), +0.123 (60 s) | **Done** (both halves) | 2026-12-11 | OMNI-1104 |
+| Settings on one service (OMNI-1107; FR-5) | Two replay cameras of different settings each raise their own alert from the running `pfm`; a sports camera raises none and shows "Search only, no forecasting" | Both replays at once: traffic (CCD `000284`) crash alert at **2.0 s** (event 4.6 s); surveillance (UCF-Crime `Shoplifting027`) crime alerts at **16 s, 19 s** (event 36 s), the same as OMNI-919. Sports camera (`cam04`, watch-only): **0 alerts**, the mark on the wall, the camera list and the form. `GET /metrics/sm5` through nginx: mean 0.6771 against 0.4022, +68.3%, passes | **Pass** (one run, two clips; sports has no vectors, see entry) | 2026-12-12 | OMNI-1107 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
 | Lead-up windows (data for SM-2, SM-3, SM-4; no Phase A target) | Every timed event has its windows or a recorded reason; exported and hashed | UCF-Crime 680 positive per L (30 s, 60 s), 950 negative per L; 67% / 84% shortened; 54 events at 0 s, 216 untimed, 16 second intervals skipped. CCD 1,500 positive (3.0-4.9 s), 3,000 negative. SHA-256 recorded | **Derived** (D-24); hand check pending (OMNI-609) | 2026-10-09 | OMNI-607 |
@@ -3234,3 +3235,31 @@ recorded.
 **Not covered:** the reverse direction (UCF-Crime → CCD; D-71 made it optional, and CCD's validation ceiling of
 0.987-0.996 leaves no room to show a lift); other slice sizes or draws; a third setting (sports forecasting dropped).
 **Preliminary:** one slice, 3 seeds per arm, one machine type.
+
+## OMNI-1107 · Two settings and a search-only one on the running service · 2026-12-12
+
+The running stack on this laptop (`docker compose up -d`, CPU only), served model `pfm-v5a-s1-e14` (registry:
+surveillance → `ucf_crime`, θ 0.6281; traffic → `ccd`, θ 0.0581; no sports entry). Three cameras in group Replay, all
+**watch-only** (on the wall, nothing stored) with the rule detector off (sustained motion 3600 s), so the setting is
+the only difference:
+
+| Camera | Setting | Footage | Alerts | Alert at (stream s of the clip) | Event at |
+|---|---|---|---|---|---|
+| Demo · crash (replay) | traffic | CCD `Crash-1500/000284` (video 3246), clip vectors from Colab | 1, "A crash may be coming", score 0.148, expected in 2.6 s | **2.0** | 4.6 |
+| Demo · shoplifting (replay) | surveillance | UCF-Crime `Shoplifting027` (video 3247), clip vectors from Colab | 2, "A crime may be coming", scores 0.637 and 0.803, expected in 12.2 s and 11.3 s | **16.0**, **19.0** | 36.0 |
+| Demo · sports (search only) | sports | simulator feed `cam04` (`scripts/demo_sports_camera.py`) | **0** | - | - |
+
+- The two replays ran **at the same time** (`scripts/live_replay.py 3246` and `3247`, started 3 s apart), each
+  `pfm.replay` a process in the one `pfm` container reading the same served run and registry. Times identical to
+  OMNI-919. Each replay's before/after check passed (embedding queue 0, 2,215 clip and 3,310 frame vectors unchanged)
+- The Alerts page: Setting = Traffic lists the crash alert only, Sports lists none; each alert carries its setting
+- `GET /metrics/sm5` through nginx with the signed-in session: 200, seeds 0-2 and the mean (transfer 0.6771, scratch
+  0.4022, lift +68.3%, budget 98 videos / 6,510 samples / 120 epochs / 3,120 steps, `passes: true`)
+- Screenshots: `docs/evidence/settings/` (the wall, the Alerts page with and without the filter, the camera list, the
+  edit form). The wall shot was taken just after the clips ended, so the two replay tiles read "Offline" under their
+  alert banners
+
+**Not covered:** the sports camera has **no clip vectors** (no sports clip has any, and the laptop makes none), so
+its zero is "nothing a forecaster could score, and no registry entry", not sports footage scored and refused; the
+refusal itself is the pfm tests' (`serving("sports")` is None, the scorer raises nothing for sports footage). Its
+picture is a surveillance loop labelled sports. One run, two clips, one machine: preliminary.

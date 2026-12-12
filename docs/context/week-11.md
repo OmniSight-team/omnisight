@@ -436,3 +436,59 @@ model (sports, since D-71 dropped sports forecasting).
 A camera has a setting, chosen and edited by an admin; every alert shows the setting it came from and the list
 filters by it; a camera whose setting has no forecasting model carries "Search only, no forecasting" on the camera
 list, its page and the wall. Which settings have a model comes from pfm's registry, not from the page.
+
+## OMNI-1107 · Proof: two settings, one service
+
+### Why this ticket exists
+
+FR-5's claim is one running service that forecasts for several settings with their own heads, and none for a setting
+without a model. OMNI-1105 proved it in tests and OMNI-1106 put it on the page; this shows it on the running stack, in
+the browser, with screenshots for the poster, and shows SM-5's result from the API.
+
+### What was done
+
+2026-12-12.
+
+- **A sports camera** (`scripts/demo_sports_camera.py`, new): "Demo · sports (search only)" on the simulator's
+  `cam04` loop, setting sports, set up as the replay cameras are (watch-only, rule detector off, group Replay) so the
+  setting is the only difference. It cannot be a replay: a replay camera takes its setting from its clip vectors'
+  tag, and no sports clip has vectors. Its picture is a surveillance loop, said in its location ("Simulator feed
+  cam04, set to sports")
+- **Both replays at once:** `live_replay.py --reset`, then `3246` (crash, traffic) and `3247` (shoplifting,
+  surveillance) started 3 s apart with `--keep`. A first attempt to watch them from the wall went wrong on my side
+  (a click opened a tile instead of the group menu), and Ahmad then switched from the operator to the admin account;
+  the run itself was not repeated, since its alerts stayed unreviewed and show on the wall and the Alerts page
+- **Screenshots** in `docs/evidence/settings/`: the wall (group Replay, 3x3), the Alerts page (all, Setting =
+  Traffic, Setting = Sports), the camera list's Setting column, and the sports camera's edit form (opened and
+  cancelled, nothing saved)
+- **`GET /metrics/sm5`** called from the signed-in page (the session's token), through nginx
+- The three cameras' workers stopped afterwards (`demo_sports_camera.py --stop`, `stop_worker` for the replays)
+
+### Verification performed
+
+- Crash alert at 2.0 s of the clip (first warning point 1.50 s, event 4.6 s), crime alerts at 16 s and 19 s
+  (event 36 s): **the same as OMNI-919**. In the database: alert 66 on the traffic camera ("Event coming: crash"),
+  67 and 68 on the surveillance camera ("Event coming: crime"), **none on the sports camera**
+- Each replay's own check passed: embedding queue 0 before and after, 2,215 clip and 3,310 frame vectors unchanged,
+  the AI workers idle
+- The page: the wall shows the crash and crime banners on their tiles and "Search only, no forecasting" on the sports
+  tile; the Alerts page carries Traffic / Surveillance pills, the Traffic filter lists the crash alert only, the
+  Sports filter lists none; the camera list shows the setting and the mark; the edit form reads "Sports (search
+  only, no forecasting)" with "Footage is searched only: there is no forecasting model for this setting."
+- `/metrics/sm5`: 200, seeds 0, 1, 2 and the mean: 0.6771 against 0.4022, +68.3%, `passes: true`
+
+### Not verified
+
+- The sports camera has no clip vectors, so its zero alerts show "nothing to score and no registry entry", not sports
+  footage scored and refused; the refusal is covered by the pfm tests (OMNI-1105)
+- The wall shot was taken after the clips ended: the replay tiles read "Offline" under their banners, not "Live"
+- The two replays are two `pfm.replay` processes in the one `pfm` container reading the same run, not the service's
+  scorer thread (as in OMNI-919: the scorer needs live clip vectors, which the laptop cannot make)
+- There is no page for SM-5; the result was read from the API in the browser, not shown on a screen
+
+### Result
+
+On the running stack one forecasting service raised a crash alert for the traffic camera and two crime alerts for the
+surveillance camera, each from its own head, at the times OMNI-919 measured; the sports camera raised none and is
+marked "Search only, no forecasting" on the wall, the camera list and the form. `GET /metrics/sm5` serves SM-5's
+held-out result (+68.3%, pass).

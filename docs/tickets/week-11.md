@@ -108,10 +108,10 @@ All of it is on `slice-11-transfer` only (5 commits after `master`, plus uncommi
 
 ## OMNI-1107 · Proof: two settings, one service · Fri 11 Dec
 
-- [ ] Two replay cameras (D-70): the held-out **crash** (traffic) and the held-out **crime** (surveillance), each
+- [x] Two replay cameras (D-70): the held-out **crash** (traffic) and the held-out **crime** (surveillance), each
       raising its own alert from the same running service; a **sports** camera raises none and shows the mark.
       Screenshots kept
-- [ ] The transfer result shown from `GET /metrics/sm5`
+- [x] The transfer result shown from `GET /metrics/sm5`
 
 ## OMNI-1108 · Docs and merge · Sat 12 Dec
 
