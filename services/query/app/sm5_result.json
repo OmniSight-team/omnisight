@@ -1,0 +1,67 @@
+{
+ "measure": "within_window_auc",
+ "measured_at": "2026-12-11T00:00:00+00:00",
+ "commit": "9449d04 feat: measure SM-5 and TC-5 on held-out once, with a row per window and the transfer gain",
+ "rows": [
+  {
+   "held_out_domain": "surveillance",
+   "transfer_acc": 0.7280930024591996,
+   "scratch_acc": 0.36422535211267604,
+   "lift_pct": 99.90179108508575,
+   "budget": {
+    "slice_videos": 98,
+    "slice_event_videos": 30,
+    "slice_samples": 6510,
+    "epochs": 120,
+    "steps": 3120
+   },
+   "seed": 0,
+   "passes": null
+  },
+  {
+   "held_out_domain": "surveillance",
+   "transfer_acc": 0.6585848423876594,
+   "scratch_acc": 0.4249921752738654,
+   "lift_pct": 54.96399244604129,
+   "budget": {
+    "slice_videos": 98,
+    "slice_event_videos": 30,
+    "slice_samples": 6510,
+    "epochs": 120,
+    "steps": 3120
+   },
+   "seed": 1,
+   "passes": null
+  },
+  {
+   "held_out_domain": "surveillance",
+   "transfer_acc": 0.6446478873239436,
+   "scratch_acc": 0.41743348982785605,
+   "lift_pct": 54.431281397615635,
+   "budget": {
+    "slice_videos": 98,
+    "slice_event_videos": 30,
+    "slice_samples": 6510,
+    "epochs": 120,
+    "steps": 3120
+   },
+   "seed": 2,
+   "passes": null
+  },
+  {
+   "held_out_domain": "surveillance",
+   "transfer_acc": 0.6771085773902675,
+   "scratch_acc": 0.40221700573813246,
+   "lift_pct": 68.34409478725672,
+   "budget": {
+    "slice_videos": 98,
+    "slice_event_videos": 30,
+    "slice_samples": 6510,
+    "epochs": 120,
+    "steps": 3120
+   },
+   "seed": null,
+   "passes": true
+  }
+ ]
+}

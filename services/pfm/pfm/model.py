@@ -37,9 +37,15 @@ also scores two seconds of each of `rank_windows` train windows, the later at le
 higher by `rank_margin`, on a normal window it must not score higher at all (Ma et al., CVPR 2016). The score is
 `1 - p(Normal)`. D-65's gaps are `RANK_GAPS`. Empty (the default, and every older checkpoint) is off.
 
+**A frozen backbone** (`Config.freeze_backbone`, D-71, OMNI-1102): the backbone (`BACKBONE`: the projection, the
+positions, the summary token and the Transformer with its norm) gets no gradient and stays in eval mode, so no
+dropout, even while the heads train. Its weights come from another run (`train_pfm.train`'s `backbone`); only the
+heads learn. Off by default, and in every older checkpoint.
+
 Every setting is in `Config`, saved with each checkpoint.
 """
 
+import hashlib
 import math
 from dataclasses import asdict, dataclass, field
 
@@ -59,6 +65,7 @@ INPUTS = ("raw", "minus_first")
 DISTANCE_WEIGHTS = {"ucf_crime": [8.0, 10.0], "ccd": [0.0, 1.0]}  # D-65: (τ0, s) in seconds; CCD is DSTA's
 RANK_GAPS = {"ucf_crime": 5.0, "ccd": 1.0}  # D-65: the later second at least this many seconds after the earlier
 LABELS = ("classes", "event")
+BACKBONE = ("project", "position", "summary", "backbone")  # every parameter that is not a head's (D-71)
 
 
 def class_names(domain: str, labels: str = "classes") -> list[str]:
@@ -91,6 +98,7 @@ class Config:
     rank_windows: int = 64  # windows per domain in the ranking batch
     rank_margin: float = 0.1
     lambda_rank: float = 1.0
+    freeze_backbone: bool = False  # D-71: the backbone takes no gradient and no dropout; only the heads train
 
     def __post_init__(self) -> None:
         if self.input not in INPUTS:
@@ -125,6 +133,23 @@ class PFM(nn.Module):
                                               enable_nested_tensor=False)
         self.heads = nn.ModuleDict({d: nn.Linear(config.width, len(class_names(d, config.labels)) + 1) for d in config.domains})
         nn.init.normal_(self.summary, std=0.02)
+        if config.freeze_backbone:
+            for _, p in self.backbone_parameters():
+                p.requires_grad_(False)
+
+    def backbone_parameters(self) -> list[tuple[str, nn.Parameter]]:
+        """`(name, parameter)` of the backbone: every parameter outside `heads`."""
+        return [(n, p) for n, p in self.named_parameters() if n.split(".")[0] in BACKBONE]
+
+    def train(self, mode: bool = True) -> "PFM":
+        """As `nn.Module.train`, but a frozen backbone stays in eval mode (no dropout) while the heads train."""
+        super().train(mode)
+        if self.config.freeze_backbone:
+            for name in BACKBONE:
+                module = getattr(self, name)
+                if isinstance(module, nn.Module):
+                    module.eval()
+        return self
 
     def backbone_out(self, x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
         """`h` (n, width) for windows `x` (n, L, input_dim), `mask` (n, L) True on the sequence."""
@@ -144,6 +169,12 @@ class PFM(nn.Module):
         """`(logits, Δt)` from domain `domain`'s head: logits (n, |C_d|), Δt (n,) in seconds."""
         out = self.heads[domain](self.backbone_out(x, mask))
         return out[:, :-1], F.softplus(out[:, -1])
+
+
+def backbone_digest(model: PFM) -> dict[str, str]:
+    """The SHA-256 of every backbone tensor's bytes, by name (D-71): equal digests mean bit-identical weights."""
+    return {n: hashlib.sha256(p.detach().cpu().contiguous().numpy().tobytes()).hexdigest()
+            for n, p in model.backbone_parameters()}
 
 
 def kappa(p: torch.Tensor) -> torch.Tensor:

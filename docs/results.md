@@ -26,12 +26,16 @@ are in `known-issues.md`; how the work went is in `context/`.
 | TC-1 | Live camera and uploaded file together: both decode, only motion (or heartbeat) forwarded, the camera live on the wall throughout | 2 runs, 15 of 15 checks each: file 1,930 of 1,930, 356 admitted, 0 violations; live counters exact, every stored row admitted; camera live at every sample | **Pass, complete** | 2026-09-26, 2026-10-03 | OMNI-316, OMNI-511 |
 | NFR-4 (revised, D-19) | 3 live feeds per machine of this class, sustained over 10 min (Phase A: 10) | 3 realistic feeds, wall open, 10 min: 0 dropped, worst 0.17 s, always live. 4: not over 10 min, before and after the one-operation grid (after: 0 dropped, one feed 2 s not live). 10: not (OMNI-509, OMNI-510a) | **Pass** against the revised target (preliminary, one machine) | 2026-10-03, 2026-10-16 | OMNI-509, OMNI-510a, NFR-4 revision, OMNI-613 |
 | SM-3 | **mTTA ≥ 1.80 s** on CCD's held-out crash clips (D-2, rule D-23: half the held-out median pre-event footage, 3.60 s; Phase A's 15 s revised with CCD) | **2.74 s** with the served model (`pfm-v5a-s1-e14`, D-65): 242 of 243 clips warned, 11.1% of 450 normal clips falsely. Before: v2 2.91 s, v1 3.44 s (its scene control matched it, K-35) | **Pass** | 2026-11-28 | OMNI-X22 |
-| SM-2 | **Revised (D-65, measured by D-66):** an event is coming, within each window: held-out UCF-Crime within-window AUC ≥ 0.70 (seconds 8-13 s before the event against 20-30 s before it, same window), the event windows placed as training's (ending 8 s before the event, D-66); the other seven D-65 measures beside it (D-64: 0-10 s; D-63: pooled AUC; Phase A: the real event in the top 3 for ≥ 70% of positive windows) | **0.7851** with `pfm-v5a-s1-e14`, windows shifted (D-66; 30 s 0.807, 60 s 0.763, whose normal windows drift: flat-line 0.70). Unshifted (X22): 0.5736 (30 s 0.44, 60 s 0.70). Per-window AUC 0.512, 31 of 206 windows warned, 6.3% of normal | **Pass** (D-66; unshifted fail kept) | 2026-11-28 | OMNI-X22, OMNI-X23 |
+| SM-2 | **Revised (D-65, measured by D-66):** an event is coming, within each window: held-out UCF-Crime within-window AUC ≥ 0.70 (seconds 8-13 s before the event against 20-30 s before it, same window), the event windows placed as training's (ending 8 s before the event, D-66); the other seven D-65 measures beside it (D-64: 0-10 s; D-63: pooled AUC; Phase A: the real event in the top 3 for ≥ 70% of positive windows) | **0.7851** with `pfm-v5a-s1-e14`, windows shifted (D-66; 30 s 0.807, 60 s 0.763, whose normal windows drift: flat-line 0.70). Unshifted (X22): 0.5736 (30 s 0.44, 60 s 0.70). Per-window AUC 0.512, 31 of 206 windows warned, 6.3% of normal Per domain, never averaged (OMNI-1104, the same again): UCF-Crime 0.7851, CCD 0.9967 | **Pass** (D-66; unshifted fail kept) | 2026-11-28 | OMNI-X22, OMNI-X23, OMNI-1104 |
 | Forecaster trained to forecast (D-65; Algorithm 4 revised, no Phase A target) | The served model chosen on validation by a rule written before training; Fix 1 and Fix 2 claimed only beyond the seed spread | `pfm-v5a-s1-e14` (A, seed 1): UCF-Crime within-window AUC 0.8172, flat-line 0.568 on validation. Fix 2: −0.049, not claimed; UCF-Crime alone: +0.010, not claimed | **Chosen** | 2026-11-28 | OMNI-X22 |
+| SM-5 on validation (OMNI-1103, D-71; not SM-5 itself, which is held-out, OMNI-1104) | Transfer (frozen CCD backbone, fresh head) beats scratch on 10% of UCF-Crime's training videos: lift ≥ 10% **and** beyond the larger seed spread (rule written before training) | UCF-Crime validation within-window AUC: transfer **0.6238** (spread 0.0682), scratch **0.5354** (0.0701): +0.0883, **+16.5%**. Per-window AUC (0.49 against 0.56), AP (0.33 against 0.37) and pooled AUC (0.52 against 0.63) go the other way. 3 seeds each, 120 epochs, 3,120 steps, T4 | **Rule met on validation**; held-out decides (OMNI-1104) | 2026-12-11 | OMNI-1103 |
+| SM-5 (revised, D-71) | Traffic (CCD) → surveillance (UCF-Crime): a frozen CCD backbone with a fresh head beats the same model from scratch, both on 10% of UCF-Crime's training videos; held-out within-window AUC, lift ≥ 10% **and** beyond the larger seed spread (Phase A: two domains lift the third by 10%) | Held-out UCF-Crime (D-66's windows): transfer **0.6771** (spread 0.0834), scratch **0.4022** (0.0608): +0.2749, **lift +68.3%**. Scratch is below chance (K-42), so the percentage is large partly because scratch is poor. Beside it: per-window AUC 0.499 against 0.458, AP 0.412 against 0.403, pooled AUC 0.509 against 0.473. 3 seeds each, 3,120 steps, T4 | **Pass** (preliminary: one slice, 3 seeds, one direction) | 2026-12-11 | OMNI-1104 |
 | Alert rule (D-67; no Phase A target) | The rise rule warns on more held-out UCF-Crime crime windows than the level line at 5% false alarms (both set on validation) | Rise 12 / 206, level 25 / 206 (false alarms 0.037, 0.047); fewer at 2% and 10% too. Many crime windows are too short for the rise's 15 s (K-38) | **Not met**: the level line stays | 2026-11-29 | OMNI-X24 |
 | NFR-3 | A forecast in under 2 s on this laptop's CPU | `GET /predict` on the running `pfm` service, the served `pfm-v5a-s1-e14`, all 1,198 segments with a clip vector (10 surveillance videos): **p50 66 ms, p95 226 ms, max 722 ms** (preliminary: one machine, one run, no traffic footage) | **Pass** | 2026-11-28 | OMNI-910 |
 | Model alerts (OMNI-911, D-69; FR-5) | On held-out clips added to the product, the model raises "event coming" with the right domain before the event | CCD `Crash-1500/000284`: crash alert at 1.5 s, crash at 4.6 s (3.1 s before). UCF-Crime `Shoplifting027`: crime alerts at 15.6 s and 18.7 s, event at 36 s; none after it. Two clips, preliminary | **Pass** (two alerts for one lead-up: K-39) | 2026-11-29 | OMNI-911 |
 | TC-5, first half | Sliding windows on held-out UCF-Crime (30 s, 60 s) and CCD: top-3 and lead time per clip | 1,273 windows, one row each (`results/omni906_windows.csv`): UCF-Crime top-3 48.6% / 45.0%, lead 18.5 / 27.5 s; CCD top-3 100%, lead 3.44 s | **Done** (produced per clip) | 2026-11-27 | OMNI-906 |
+| TC-5, complete (FR-5) | One run, a row per held-out window: accuracy (within-window AUC), lead time, false positives, and transfer to another setting (the transfer gain) | 1,199 windows (`results/tc5_heldout_windows.csv`), the served `pfm-v5a-s1-e14`: UCF-Crime 30 s within-window AUC 0.807, lead 20.9 s, 4.7% false positives; 60 s 0.763, 24.8 s, 8.0%; CCD 0.997, 2.74 s, 11.1%. Transfer gain on UCF-Crime: +0.427 (30 s), +0.123 (60 s) | **Done** (both halves) | 2026-12-11 | OMNI-1104 |
+| Settings on one service (OMNI-1107; FR-5) | Two replay cameras of different settings each raise their own alert from the running `pfm`; a sports camera raises none and shows "Search only, no forecasting" | Both replays at once: traffic (CCD `000284`) crash alert at **2.0 s** (event 4.6 s); surveillance (UCF-Crime `Shoplifting027`) crime alerts at **16 s, 19 s** (event 36 s), the same as OMNI-919. Sports camera (`cam04`, watch-only): **0 alerts**, the mark on the wall, the camera list and the form. `GET /metrics/sm5` through nginx: mean 0.6771 against 0.4022, +68.3%, passes | **Pass** (one run, two clips; sports has no vectors, see entry) | 2026-12-12 | OMNI-1107 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
 | Lead-up windows (data for SM-2, SM-3, SM-4; no Phase A target) | Every timed event has its windows or a recorded reason; exported and hashed | UCF-Crime 680 positive per L (30 s, 60 s), 950 negative per L; 67% / 84% shortened; 54 events at 0 s, 216 untimed, 16 second intervals skipped. CCD 1,500 positive (3.0-4.9 s), 3,000 negative. SHA-256 recorded | **Derived** (D-24); hand check pending (OMNI-609) | 2026-10-09 | OMNI-607 |
@@ -3130,3 +3134,132 @@ once a second of the stream's clock, only the vectors up to that second. Times a
 written and type-checked; the Chrome check is still to do); one machine, three runs, two clips; the time from the
 alert row to the browser; the offset between the ffmpeg progress clock and the replay clock (about 0.1-0.5 s, the
 progress lines come every 0.2 s).
+
+## OMNI-1103 · SM-5 on validation: the CCD source, transfer and scratch (D-71) · 2026-12-11
+
+**Conditions:** Colab, Tesla T4, torch 2.14.1, commit `41ae539`, `notebooks/sm5_transfer_gpu.ipynb`, one run;
+`results/sm5_validation.json` and `models/pfm/sm5-{src,transfer,scratch}/seed{0,1,2}/` on Drive. `α`: CCD 0.687,
+UCF-Crime (slice) 0.00573. **Budget:** the slice is 98 videos (30 event, 68 normal), 6,510 samples (1,236 event);
+each arm 120 epochs × 26 steps = 3,120 steps, batch 256. Validation only; held-out not read.
+
+**Source, CCD validation** (225 event windows; 445 normal, 5 skipped). Early stop after 34-38 epochs:
+
+| Seed | Run id | Within-window AUC | Flat-line | Per-window AUC | AP | mTTA | False alarms (windows) | `θ` |
+|---|---|---|---|---|---|---|---|---|
+| 0 | `pfm-sm5-src-s0-e8` | 0.9898 | 0.0663 | 0.9964 | 0.9957 | 2.86 s | 0.100 | 0.0327 |
+| 1 | `pfm-sm5-src-s1-e4` | 0.9911 | 0.0727 | 0.9978 | 0.9970 | 2.63 s | 0.100 | 0.0507 |
+| 2 | `pfm-sm5-src-s2-e8` | 0.9930 | 0.1947 | 0.9982 | 0.9975 | 2.80 s | 0.100 | 0.0379 |
+
+**Arms, UCF-Crime validation, each seed's chosen epoch** (72 event windows with both ranges, 42 skipped; 222 normal,
+18 skipped). The frozen check (every backbone tensor's SHA-256 against the source's, `last.pt` and `best.pt`): **True**
+for all three transfer seeds.
+
+| Arm | Seed | Run id | Within-window AUC | Flat-line | Per-window AUC | AP | Pooled AUC | mTTA | Detection | False alarms (windows) | `θ` |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Transfer | 0 | `pfm-sm5-tr-s0-e4` | 0.6612 | 0.5827 | 0.4938 | 0.3189 | 0.5220 | 25.03 s | 0.079 | 0.100 | 0.5596 |
+| Transfer | 1 | `pfm-sm5-tr-s1-e4` | 0.5929 | 0.4226 | 0.4845 | 0.3270 | 0.5232 | 26.81 s | 0.079 | 0.100 | 0.2522 |
+| Transfer | 2 | `pfm-sm5-tr-s2-e4` | 0.6172 | 0.5089 | 0.5080 | 0.3334 | 0.5026 | 23.11 s | 0.114 | 0.100 | 0.2883 |
+| Scratch | 0 | `pfm-sm5-sc-s0-e116` | 0.4917 | 0.3527 | 0.5743 | 0.3774 | 0.6369 | 27.17 s | 0.193 | 0.100 | 0.99995 |
+| Scratch | 1 | `pfm-sm5-sc-s1-e96` | 0.5618 | 0.3607 | 0.5302 | 0.3635 | 0.6252 | 27.90 s | 0.132 | 0.100 | 0.99997 |
+| Scratch | 2 | `pfm-sm5-sc-s2-e106` | 0.5528 | 0.4032 | 0.5634 | 0.3734 | 0.6330 | 24.03 s | 0.123 | 0.100 | 0.99996 |
+
+**The lift (D-71's rule, on validation):** transfer mean 0.6238 (spread 0.0682), scratch 0.5354 (spread 0.0701);
+difference **+0.0883**, larger than the larger spread (0.0701); lift **+16.5%**, ≥ 10%. Every seed of both arms had
+passing epochs (transfer 115, 120, 117 of 120; scratch 120 of 120).
+
+- **The other measures go the other way:** per-window AUC 0.49 against 0.56, AP 0.33 against 0.37, pooled AUC 0.52
+  against 0.63, detection at `θ_d` 0.08-0.11 against 0.12-0.19. Transfer is better only at ranking the seconds inside
+  a window
+- **The curves:** transfer is best in its first epochs (within-window AUC up to 0.81 at epoch 1 of seed 2; epochs that
+  failed the flat-line check were not chosen), then falls far below chance (0.07-0.31 from epoch 30 on). Scratch
+  starts far below chance (0.00-0.02 in epochs 1-4) and climbs to about 0.5. Both arms spend much of training scoring
+  the far seconds above the close ones (K-42)
+- **Scratch's `θ_d` is about 0.99996:** its scores saturate near 1 on many seconds. That does not change an AUC, but
+  it makes its warning line fragile (TC-5's false alarms and lead time, OMNI-1104)
+- **For scale, not compared by the rule:** the D-65 models trained on all of UCF-Crime's training data reach
+  0.70-0.82 on the same validation measure (OMNI-X22)
+
+**Not covered:** held-out (OMNI-1104); the reverse direction (UCF-Crime → CCD); other slice sizes or slice draws; one
+run per seed. **Preliminary:** 3 seeds, one slice.
+
+## OMNI-1104 · Held-out once: SM-5, TC-5 complete, SM-2 per domain (D-71) · 2026-12-11
+
+**Conditions:** Colab, Tesla T4, torch 2.14.1, commit `9449d04`, `notebooks/sm5_heldout_gpu.ipynb`, run once;
+`results/sm5_heldout.json` and `results/tc5_heldout_windows.csv` on Drive. Held-out UCF-Crime with D-66's shifted
+event windows (206 event, 300 normal; within-window AUC on 142 event windows with both ranges, 64 skipped; flat-line
+on 262 normal, 38 skipped) and CCD's held-out clips (243 crash, 450 normal). The six arm runs are OMNI-1103's
+`best.pt`, each at its validation `θ_d`; the transfer backbones checked against their sources by SHA-256; the served
+run checked by SHA-256. Nothing refit. The τ [0, 8) s measure is empty here: the shifted windows end 8 s before the
+event.
+
+**SM-5, held-out UCF-Crime, each run:**
+
+| Arm | Run id | Within-window AUC | 30 s | 60 s | Flat-line | Per-window AUC | AP | Pooled AUC | mTTA | Detection | False alarms (windows) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Transfer | `pfm-sm5-tr-s0-e4` | 0.7281 | 0.8303 | 0.6258 | 0.5870 | 0.4974 | 0.4029 | 0.5140 | 26.87 s | 0.117 | 0.107 |
+| Transfer | `pfm-sm5-tr-s1-e4` | 0.6586 | 0.6165 | 0.7007 | 0.4060 | 0.5071 | 0.4269 | 0.5234 | 30.15 s | 0.121 | 0.083 |
+| Transfer | `pfm-sm5-tr-s2-e4` | 0.6446 | 0.6920 | 0.5973 | 0.5239 | 0.4932 | 0.4073 | 0.4910 | 25.17 s | 0.141 | 0.157 |
+| Scratch | `pfm-sm5-sc-s0-e116` | 0.3642 | 0.2313 | 0.4972 | 0.3452 | 0.4713 | 0.4116 | 0.4799 | 28.89 s | 0.141 | 0.150 |
+| Scratch | `pfm-sm5-sc-s1-e96` | 0.4250 | 0.3465 | 0.5034 | 0.3633 | 0.4391 | 0.3969 | 0.4710 | 22.79 s | 0.121 | 0.093 |
+| Scratch | `pfm-sm5-sc-s2-e106` | 0.4174 | 0.2798 | 0.5550 | 0.4142 | 0.4625 | 0.4004 | 0.4679 | 26.12 s | 0.112 | 0.113 |
+| *Served, for scale* | `pfm-v5a-s1-e14` | 0.7851 | 0.8071 | 0.7631 | 0.5203 | 0.5123 | 0.4918 | 0.5396 | 23.13 s | 0.150 | 0.063 |
+
+**D-71's rule:** transfer mean **0.6771** (spread 0.0834), scratch **0.4022** (spread 0.0608); difference **+0.2749**,
+larger than the larger spread; lift **+68.3%**, ≥ 10%: **SM-5 passes**. Per window length (reported, not the rule):
+30 s 0.7129 against 0.2859 (+149%), 60 s 0.6413 against 0.5186 (+23.7%).
+
+- **Scratch is below chance** (0.36-0.43; 30 s windows 0.23-0.35): it ranks a window's far seconds above its close
+  ones, as on validation in its early epochs (K-42). The lift is a ratio over scratch, so it is large partly because
+  scratch is poor. Against chance (0.5): transfer +0.177, scratch −0.098
+- **Beside it, on held-out the other measures lean to transfer, slightly:** per-window AUC 0.499 against 0.458, AP 0.412
+  against 0.403, pooled AUC 0.509 against 0.473 (on validation they leaned to scratch, OMNI-1103). Both arms' per-window
+  AUC is about chance or below: neither tells a crime window from a normal one, as the served model does not either
+  (0.512)
+- **The served model, trained on all of both datasets together, is above transfer** (0.7851 against 0.6771); it is not
+  part of the rule, only scale
+
+**TC-5, complete** (the served model at its `θ_d`; one row per window, 1,199 windows; transfer gain from the arms):
+
+| Domain, length | Event windows | Normal windows | Within-window AUC (windows) | Flat-line | Lead time | Detection | False positives | Transfer gain (windows) |
+|---|---|---|---|---|---|---|---|---|
+| UCF-Crime 30 s | 103 | 150 | 0.8071 (71) | 0.3437 | 20.88 s | 0.126 | 0.047 | +0.4271 (71) |
+| UCF-Crime 60 s | 103 | 150 | 0.7631 (71) | 0.6969 | 24.75 s | 0.175 | 0.080 | +0.1227 (71) |
+| CCD clip | 243 | 450 | 0.9967 (243) | 0.0843 | 2.74 s | 0.996 | 0.111 | - |
+
+The served model's numbers equal X23's (UCF-Crime) and X22's (CCD) to four decimals. The transfer gain is per window:
+transfer's within-window AUC (mean of its seeds) minus scratch's.
+
+**SM-2 per domain** (the served model, never averaged): UCF-Crime **0.7851** (pass, D-66), CCD **0.9967**; the same as
+recorded.
+
+**Not covered:** the reverse direction (UCF-Crime → CCD; D-71 made it optional, and CCD's validation ceiling of
+0.987-0.996 leaves no room to show a lift); other slice sizes or draws; a third setting (sports forecasting dropped).
+**Preliminary:** one slice, 3 seeds per arm, one machine type.
+
+## OMNI-1107 · Two settings and a search-only one on the running service · 2026-12-12
+
+The running stack on this laptop (`docker compose up -d`, CPU only), served model `pfm-v5a-s1-e14` (registry:
+surveillance → `ucf_crime`, θ 0.6281; traffic → `ccd`, θ 0.0581; no sports entry). Three cameras in group Replay, all
+**watch-only** (on the wall, nothing stored) with the rule detector off (sustained motion 3600 s), so the setting is
+the only difference:
+
+| Camera | Setting | Footage | Alerts | Alert at (stream s of the clip) | Event at |
+|---|---|---|---|---|---|
+| Demo · crash (replay) | traffic | CCD `Crash-1500/000284` (video 3246), clip vectors from Colab | 1, "A crash may be coming", score 0.148, expected in 2.6 s | **2.0** | 4.6 |
+| Demo · shoplifting (replay) | surveillance | UCF-Crime `Shoplifting027` (video 3247), clip vectors from Colab | 2, "A crime may be coming", scores 0.637 and 0.803, expected in 12.2 s and 11.3 s | **16.0**, **19.0** | 36.0 |
+| Demo · sports (search only) | sports | simulator feed `cam04` (`scripts/demo_sports_camera.py`) | **0** | - | - |
+
+- The two replays ran **at the same time** (`scripts/live_replay.py 3246` and `3247`, started 3 s apart), each
+  `pfm.replay` a process in the one `pfm` container reading the same served run and registry. Times identical to
+  OMNI-919. Each replay's before/after check passed (embedding queue 0, 2,215 clip and 3,310 frame vectors unchanged)
+- The Alerts page: Setting = Traffic lists the crash alert only, Sports lists none; each alert carries its setting
+- `GET /metrics/sm5` through nginx with the signed-in session: 200, seeds 0-2 and the mean (transfer 0.6771, scratch
+  0.4022, lift +68.3%, budget 98 videos / 6,510 samples / 120 epochs / 3,120 steps, `passes: true`)
+- Screenshots: `docs/evidence/settings/` (the wall, the Alerts page with and without the filter, the camera list, the
+  edit form). The wall shot was taken just after the clips ended, so the two replay tiles read "Offline" under their
+  alert banners
+
+**Not covered:** the sports camera has **no clip vectors** (no sports clip has any, and the laptop makes none), so
+its zero is "nothing a forecaster could score, and no registry entry", not sports footage scored and refused; the
+refusal itself is the pfm tests' (`serving("sports")` is None, the scorer raises nothing for sports footage). Its
+picture is a surveillance loop labelled sports. One run, two clips, one machine: preliminary.

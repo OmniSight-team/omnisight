@@ -14,6 +14,15 @@ window is built back from the segment's time `t`: grid points `t, t − step, ..
 each taking the latest kept frame in `(g − step, g]`; the window stops at the first grid point with no frame (a gap
 in the footage), or at the footage's start, as a shortened training window does. UCF-Crime reads the last 30 s (30
 points), CCD the last 5 s (10 points, the most a CCD sample has).
+
+**The settings registry (OMNI-1105, NFR-6b).** A footage domain is served through one entry: its head, the word shown,
+its window, and its alarm line `θ_d`. `Forecaster.serving(domain)` is the only way the forecast, the scorer and the
+replay find it; a domain with no entry, or whose head has no `θ_d`, gets no forecast and no alert (sports today).
+The entries start from `HEADS` (surveillance, traffic) and the run's thresholds. A run can add a setting in its
+`run.json` under `settings`: `{domain, head, event, step_s, window_s, theta, file}`, `file` a head's weights trained on
+this run's backbone (frozen, D-71), saved with that backbone's digest (`head_file`). `add_setting` refuses a domain or a
+head that already exists, so adding a setting never changes another; and a head made on another backbone, whose
+digest differs, is refused.
 """
 
 import json
@@ -26,8 +35,9 @@ import numpy as np
 import torch
 from omnisight_common import Domain
 from qdrant_client import QdrantClient, models
+from torch import nn
 
-from pfm.model import PFM, Config
+from pfm.model import PFM, Config, backbone_digest
 
 CHECKPOINT, RECORD = "model.pt", "run.json"
 # A grid point and a frame at "the same" time: timestamps are stored to the microsecond.
@@ -93,15 +103,56 @@ def _grid(points: list[tuple[float, int]], times: list[float], t: float, step_s:
     return chosen[::-1]
 
 
+def head_file(path: Path, head: nn.Linear, backbone: dict[str, str]) -> None:
+    """Save a new setting's head with the digest of the backbone it was trained on (D-71)."""
+    torch.save({"head": head.state_dict(), "backbone_digest": backbone}, path)
+
+
 class Forecaster:
     def __init__(self, model: PFM, run: dict) -> None:
         self.model, self.run = model.eval(), run
         self.run_id: str = run["run_id"]
         self.thresholds: dict[str, float] = {d: float(v) for d, v in run["thresholds"].items()}
+        self.settings: dict[str, Head] = {str(d): h for d, h in HEADS.items()}
+
+    def serving(self, domain: str | None) -> Head | None:
+        """The registry entry that serves `domain`, or `None`: no entry, or its head has no head or no `θ_d`."""
+        serve = self.settings.get(str(domain)) if domain is not None else None
+        if serve is None or serve.head not in self.thresholds or serve.head not in self.model.heads:
+            return None
+        return serve
+
+    def served(self) -> list[dict]:
+        """Every setting with a forecast, as the page shows it (OMNI-1106): a domain not listed is search only."""
+        return [
+            {"domain": d, "event": s.event, "head": s.head, "step_s": s.step_s, "window_s": s.window_s,
+             "theta": self.thresholds[s.head]}
+            for d in sorted(self.settings)
+            if (s := self.serving(d)) is not None
+        ]
+
+    def add_setting(self, domain: str, serve: Head, theta: float, head: dict | None = None) -> None:
+        """Register a new setting (NFR-6b). `head`, if given, is a new head's `state_dict` (a linear layer from the
+        backbone's width); without it the model must already have `serve.head`. Never replaces an entry or a head."""
+        domain = str(domain)
+        if domain in self.settings or serve.head in self.thresholds:
+            raise ValueError(f"setting {domain!r} or head {serve.head!r} exists: a new setting never replaces one")
+        if head is not None:
+            if serve.head in self.model.heads:
+                raise ValueError(f"head {serve.head!r} exists")
+            out_features, width = head["weight"].shape
+            layer = nn.Linear(width, out_features)
+            layer.load_state_dict(head)
+            self.model.heads[serve.head] = layer.eval()
+        elif serve.head not in self.model.heads:
+            raise ValueError(f"the model has no head {serve.head!r} and none was given")
+        self.thresholds[serve.head] = float(theta)
+        self.settings[domain] = serve
 
     @classmethod
     def load(cls, folder: Path) -> "Forecaster":
-        """The checkpoint and its record from `folder`, on the CPU; `FileNotFoundError` if either is missing."""
+        """The checkpoint and its record from `folder`, on the CPU; `FileNotFoundError` if either is missing. The
+        record's `settings` are added (a head file must have been trained on this checkpoint's backbone)."""
         checkpoint, record = folder / CHECKPOINT, folder / RECORD
         for path in (checkpoint, record):
             if not path.is_file():
@@ -110,7 +161,17 @@ class Forecaster:
         state = torch.load(checkpoint, map_location="cpu", weights_only=False)
         model = PFM(Config(**state["config"]))
         model.load_state_dict(state["model"])
-        return cls(model, run)
+        forecaster = cls(model, run)
+        for entry in run.get("settings", []):
+            head = None
+            if entry.get("file"):
+                saved = torch.load(folder / entry["file"], map_location="cpu", weights_only=False)
+                if saved["backbone_digest"] != backbone_digest(model):
+                    raise ValueError(f"{entry['file']}: trained on another backbone, not this run's")
+                head = saved["head"]
+            serve = Head(entry["head"], entry["event"], step_s=float(entry["step_s"]), window_s=float(entry["window_s"]))
+            forecaster.add_setting(entry["domain"], serve, entry["theta"], head)
+        return forecaster
 
     @torch.no_grad()
     def score(self, vectors: np.ndarray, head: str) -> float:
@@ -156,8 +217,8 @@ class Forecaster:
         if not found:
             raise NoClipVector(segment_id)
         payload = found[0].payload or {}
-        serve = HEADS.get(payload.get("domain"))  # a StrEnum key matches its string
-        if serve is None or serve.head not in self.thresholds:
+        serve = self.serving(payload.get("domain"))
+        if serve is None:
             raise NoModelForDomain(payload.get("domain"))
         t = float(payload["timestamp_s"])
         span = models.Filter(must=[

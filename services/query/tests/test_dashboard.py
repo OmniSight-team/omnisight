@@ -227,9 +227,9 @@ def test_summary_equals_a_direct_count(monkeypatch):
         dashboard_module,
         "live_cameras",
         lambda _db: [
-            CameraLiveOut(camera_id=1, name="a", location="l", group_name="g", state="live", last_frame_at=None),
-            CameraLiveOut(camera_id=2, name="b", location="l", group_name="g", state="frozen", last_frame_at=None),
-            CameraLiveOut(camera_id=3, name="c", location="l", group_name="g", state="stopped", last_frame_at=None),
+            CameraLiveOut(camera_id=1, name="a", location="l", group_name="g", domain="surveillance", state="live", last_frame_at=None),
+            CameraLiveOut(camera_id=2, name="b", location="l", group_name="g", domain="surveillance", state="frozen", last_frame_at=None),
+            CameraLiveOut(camera_id=3, name="c", location="l", group_name="g", domain="surveillance", state="stopped", last_frame_at=None),
         ],
     )
 

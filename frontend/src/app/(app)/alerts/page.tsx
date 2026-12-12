@@ -12,6 +12,8 @@ import {
   ApiError,
   type Assignee,
   type Camera,
+  type CameraDomain,
+  SETTING_LABELS,
   announceAlertsChanged,
   assignAlert,
   fetchFrameImage,
@@ -284,6 +286,11 @@ function AlertCard({
             <span className="rounded-full border border-ns-line px-2 py-px text-xs text-ns-muted">
               {alert.source === "model" ? "Forecaster" : "Rule"}
             </span>
+            {alert.domain && (
+              <span className="rounded-full border border-ns-line px-2 py-px text-xs text-ns-muted" title="The setting this alert came from">
+                {SETTING_LABELS[alert.domain]}
+              </span>
+            )}
           </div>
           <p className="text-ns-soft">
             <span className="text-ns-muted">{place.kind} · </span>
@@ -364,8 +371,9 @@ export default function AlertsPage() {
   const [cameraId, setCameraId] = useState("");
   const [severity, setSeverity] = useState<AlertSeverity | "">("");
   const [source, setSource] = useState<AlertSource | "">("");
+  const [setting, setSetting] = useState<CameraDomain | "">("");
   const [sort, setSort] = useState<"newest" | "soonest">("newest");
-  const filtered = cameraId !== "" || severity !== "" || source !== "";
+  const filtered = cameraId !== "" || severity !== "" || source !== "" || setting !== "";
 
   const [opened, setOpened] = useState<Alert | null>(null);
   const [frameSrc, setFrameSrc] = useState<string | null>(null);
@@ -377,6 +385,7 @@ export default function AlertsPage() {
     if (cameraId) filters.camera_id = Number(cameraId);
     if (severity) filters.severity = severity;
     if (source) filters.source = source;
+    if (setting) filters.domain = setting;
     filters.sort = sort;
     listAlerts(filters)
       .then((rows) => {
@@ -388,7 +397,7 @@ export default function AlertsPage() {
     getUnreadAlerts()
       .then(setUnread)
       .catch(() => {});
-  }, [status, cameraId, severity, source, sort]);
+  }, [status, cameraId, severity, source, setting, sort]);
 
   useEffect(() => {
     if (!visible) return;
@@ -445,6 +454,7 @@ export default function AlertsPage() {
     setCameraId("");
     setSeverity("");
     setSource("");
+    setSetting("");
   }
 
   return (
@@ -531,6 +541,12 @@ export default function AlertsPage() {
               { value: "model", label: "Forecaster" },
               { value: "rule", label: "Rules" },
             ]}
+          />
+          <FilterSelect
+            label="Setting"
+            value={setting}
+            onChange={setSetting}
+            options={(Object.keys(SETTING_LABELS) as CameraDomain[]).map((d) => ({ value: d, label: SETTING_LABELS[d] }))}
           />
           <label className="flex items-center gap-2">
             <span className="text-ns-muted">Sort</span>

@@ -73,6 +73,8 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-67 | **Revision** (the alert rule, UCF-Crime): warn when the score rises by `δ` over the same camera's mean of 20-5 s before, `δ` set on validation normal windows at a false-alarm share of 5% (2%, 10% beside); CCD keeps the level line; it wins only with more held-out crime windows warned at 5% | 2026-11-29 | Agreed (written before the run); rise lost, level line stays (OMNI-X24) |
 | D-68 | How the served forecaster reads a window from stored footage: grid points back from the segment's time (UCF-Crime 1 s, the last 30 s; CCD 0.5 s, the last 5 s), each the latest kept frame's clip vector in the step before it, stopping at a gap or the footage's start; the answer is `event_coming`, `score`, `θ_d`, the domain word, no event type and no time | 2026-11-28 | Agreed (OMNI-910) |
 | D-69 | How the model raises alerts: every footage with clip vectors scored (D-68's window), a second warns at `1 − p(Normal) ≥ θ_d`; one alert per run of warning seconds, at its first; "Event coming: crime / crash", the score as confidence, no time; severity crash high, crime high from 0.90 else medium | 2026-11-29 | Agreed (OMNI-911) |
+| D-71 | **Deviation** (SM-5): traffic (CCD) → surveillance (UCF-Crime); a CCD-only backbone frozen with a fresh head against the same model from scratch, both on 10% of UCF-Crime's training videos, 3 seeds, 120 epochs each; held-out within-window AUC, lift ≥ 10% and beyond the seed spread | 2026-12-08 | Agreed (written before training); SM-5 pass on held-out, +68.3% (OMNI-1104) |
+| D-72 | A setting is one registry entry on the loaded forecaster (head, word, window, alarm line); a new one comes in the run's `run.json` with a head trained on the served backbone, frozen, checked by digest; it never replaces an entry or a head | 2026-12-11 | Done (OMNI-1105) |
 
 ---
 
@@ -1939,3 +1941,105 @@ vectors live (OMNI-X04).
 - **Wall and Alerts polling every 2 s** while visible (the sidebar badge too), was 15 s: the alert shows within about 2 s
 - **Not changed:** the scorer on stored videos (the same clips still carry their OMNI-911 alerts on the video); a real
   camera still gets no clip vectors on this laptop
+
+## D-71 · SM-5: does a traffic backbone transfer to surveillance with little data · 2026-12-08
+
+**Deviation** from Phase A's SM-5, and the rule that judges it. Written and committed before any training of
+OMNI-1102 to OMNI-1104; **nothing here changes once a number of these runs exists.** D-65's recipe and measures stay
+where this does not override them.
+
+**Why:** Phase A's SM-5 is "pre-training on two domains lifts the third by at least 10%". Sports forecasting is dropped
+(supervisor, 7–8 Dec: SoccerNet's download is blocked and very large), so there is no third domain. The two settings
+already encoded are traffic (CCD) and surveillance (UCF-Crime). The question becomes: does a backbone trained on one
+setting help the other when the other has little data, against the same model trained from nothing on that data?
+
+**Seen before this was written, said openly:**
+- D-65 found no clear gain from training CCD and UCF-Crime together: UCF-Crime alone (C) 0.7521 against both (B)
+  0.7419 on validation, not claimed. That was with all of UCF-Crime's training data; transfer may still not show here
+- The served model's held-out numbers per domain (SM-2 0.7851 on UCF-Crime, SM-3 2.74 s on CCD) are known
+- CCD's within-window AUC is already near the top on validation (0.987-0.996 for A and B, OMNI-X22), so a lift
+  *into* CCD cannot show
+
+**The direction:** source **traffic (CCD)** → target **surveillance (UCF-Crime)**, the main result. The reverse
+(UCF-Crime → CCD) only if time allows, by the same rule, and reported with the ceiling said beside it.
+
+**The parts** (`services/pfm/pfm/model.py`, `PFM`):
+- **Backbone:** `project`, `position`, `summary` and `backbone` (the Transformer, with its final norm): everything that
+  turns a window's vectors into one summary
+- **Head:** `heads[domain]`, one linear layer from the summary to Event or Normal and `Δt`
+
+**The source backbone:** trained on **CCD only**, D-65's recipe A without UCF-Crime: `minus_first`, Event or Normal,
+Fix 1 (CCD `τ0 = 0 s, s = 1 s`), no Fix 2, `α = 1 / var(τ)` of CCD's train positives; width 128, 2 layers, 4 heads;
+AdamW lr 3e-4, weight decay 0.01, batch 256, gradient clip 1.0; up to 120 epochs, patience 30; seeds 0, 1, 2. Its epoch:
+among the epochs whose **CCD** flat-line check is ≤ 0.60, the highest **CCD** validation within-window AUC (the first
+on a tie). Run ids `pfm-sm5-src-s{seed}-e{epoch}`, folder `models/pfm/sm5-src/`.
+
+**The small slice:** **10% of UCF-Crime's training videos**, by video, the event and normal videos drawn separately so
+the slice keeps their share: **30 of the 301 event videos and 68 of the 680 normal videos** that have training samples
+(`round(0.1 × n)`), drawn with `numpy.random.default_rng(0)` from the sorted clip keys. A chosen video brings all its
+windows (30 s and 60 s) and their samples from `datasets/samples/ucf_crime.csv`. Listed in
+`datasets/splits/ucf_crime_slice10.csv`, committed before training. The same slice for both arms and every seed.
+
+**The two arms** (UCF-Crime: Fix 1 with `τ0 = 8 s, s = 10 s`, no Fix 2, `α = 1 / var(τ)` of the **slice's** event
+samples):
+- **Transfer:** seed `s`'s source backbone loaded and **frozen** (no gradient, held in eval mode, so no dropout), and a
+  **fresh** UCF-Crime head from random weights; only the head is trained. Run ids `pfm-sm5-tr-s{seed}-e{epoch}`,
+  folder `models/pfm/sm5-transfer/`
+- **Scratch:** **the same architecture**, backbone and head from random weights, all of it trained (dropout as in
+  D-65). Run ids `pfm-sm5-sc-s{seed}-e{epoch}`, folder `models/pfm/sm5-scratch/`
+- **Matched:** the same slice, seeds 0, 1, 2 (the seed sets the head's start, the order of batches and, for scratch,
+  the backbone's start), the same optimiser and settings as the source, and the **same budget: exactly 120 epochs, no
+  early stop**, so both arms take the same number of steps (`120 × ⌈slice samples / 256⌉`)
+- **The epoch, both arms:** after every epoch D-65's measures on **UCF-Crime's full validation set**. Among the epochs
+  whose UCF-Crime flat-line check is ≤ 0.60, the highest within-window AUC (`close` τ [8, 13) s, `far` τ [20, 30) s)
+  becomes `best.pt` (the first on a tie). A seed with no passing epoch is recorded as failed and counts in neither
+  mean
+- **`θ_d` for each run:** D-59's 10% rule on UCF-Crime's validation normal windows, for the false-alarm and lead-time
+  numbers TC-5 needs
+- The served run (`pfm-v5a-s1-e14`) is not touched and nothing here is served
+
+**The measure (SM-5, replacing Phase A's):**
+- On **held-out UCF-Crime**, D-66's shifted windows, each arm's three `best.pt`: **within-window AUC** (D-65's
+  ranges), with per-window AUC and AP beside it
+- **Lift = (mean transfer − mean scratch) / mean scratch** over the seeds, in %. The absolute difference is
+  reported beside it, because 0.5 is chance on an AUC and 10% of an AUC is a large step (0.70 → 0.77)
+- **SM-5 passes** if the lift is **≥ 10%** and the difference of the means is **larger than the larger seed spread**
+  (best minus worst seed of each arm). A lift inside the spread is reported and not claimed
+- **Recorded with every number:** the slice (videos, samples), epochs, steps, the chosen epoch and the seed
+- Choices on validation only. Held-out is run **once** (OMNI-1104), for all six runs together
+
+**TC-5, complete:** one script run on held-out gives a row per window kept: UCF-Crime (shifted 30 s and 60 s) and CCD
+from the served model (accuracy as within-window AUC, lead time and false-positive rate at its `θ_d`), and UCF-Crime's
+transfer gain from the two arms (transfer minus scratch, per window length).
+
+**SM-2 per domain** is not measured again: the served run's held-out numbers (UCF-Crime, D-66; CCD, OMNI-X22) are
+reported per domain, never averaged into one figure.
+
+**Deviation from Phase A:** two settings instead of three; one direction committed (traffic → surveillance), the
+reverse optional; the measure is D-65's within-window AUC, not Phase A's accuracy; sports forecasting dropped (sports
+stays in the product through search only).
+
+**Result (OMNI-1103 and OMNI-1104, 2026-12-11):** every seed of both arms had a passing epoch; the frozen backbone was
+bit-identical to its source on all three transfer seeds. Validation: transfer 0.6238 against scratch 0.5354 (+16.5%).
+**Held-out, once: transfer 0.6771 (spread 0.0834) against scratch 0.4022 (spread 0.0608), +0.2749, lift +68.3%: SM-5
+passes.** Said beside it: scratch is below chance on held-out (K-42), so the ratio is large partly because scratch is
+poor; per-window AUC, AP and pooled AUC lean slightly to transfer on held-out (they leaned to scratch on validation),
+and neither arm tells crime windows from normal ones. The reverse direction was not run. Nothing above is changed by
+the result.
+
+## D-72 · A new setting is a registry entry, its head on the served backbone · 2026-12-11
+
+OMNI-1105, for NFR-6b ("new prediction types can be added without changing existing parts").
+
+- **The registry:** the forecaster holds one entry per footage domain: the model's head, the word an alert shows, the
+  window (D-68) and the alarm line `θ_d`. The forecast, the scorer and the replay find a domain's entry only through
+  `Forecaster.serving`; a domain with no entry, or whose head has no `θ_d`, gets no forecast and no alert. The
+  entries start from the two built in (surveillance, traffic) and the run's thresholds, so the served run is unchanged
+- **Adding a setting:** an entry in the run's `run.json` (`settings`: domain, head, word, step, window, `θ_d`, a head
+  file). The head is trained on the **served run's backbone, frozen** (OMNI-1102's option, the transfer arm of D-71),
+  so nothing shared moves; its file carries that backbone's digest and is refused on any other. An entry never
+  replaces a domain or a head
+- **Why not a new model per setting:** one service, one backbone in memory, and the existing heads' answers stay
+  bit-identical (tested: a fake sports head added, surveillance and traffic forecasts equal field for field)
+- **Not built:** training a head for a real new setting; sports stays without one (search only)
+

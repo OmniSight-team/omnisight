@@ -82,6 +82,10 @@ class FakeForecaster:
     def __init__(self):
         self.score_of, self.asked = {}, []
 
+    def serving(self, domain):  # as `Forecaster.serving` over the built-in settings
+        serve = HEADS.get(domain) if domain is not None else None
+        return serve if serve is not None and serve.head in self.thresholds else None
+
     def scores(self, points, serve, ids):
         self.asked += list(ids)
         return {i: (self.score_of[i], 10.0 + i % 7) for i in ids}  # Δt: any number, per id

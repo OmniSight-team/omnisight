@@ -28,7 +28,7 @@ from pathlib import Path
 from qdrant_client import QdrantClient, models
 from sqlalchemy import Engine, create_engine, text
 
-from pfm.forecaster import HEADS, Forecaster, Head
+from pfm.forecaster import Forecaster, Head
 from pfm.scorer import RAISE, severity, warning_runs
 from pfm.settings import settings
 
@@ -70,7 +70,7 @@ class Replay:
             for p in page:
                 self.points[int(p.id)] = (float(p.payload["timestamp_s"]), p.vector)
                 if self.serve is None:
-                    self.serve = HEADS.get(p.payload.get("domain"))
+                    self.serve = self.forecaster.serving(p.payload.get("domain"))
             if offset is None:
                 break
         self.seen_to = t
@@ -79,7 +79,7 @@ class Replay:
         """The stream is at `t` seconds: read what has arrived, score it, raise the alerts of new runs. Returns the
         ids of the alerts raised."""
         self._read_up_to(t)
-        if self.serve is None or self.serve.head not in self.forecaster.thresholds:
+        if self.serve is None:
             return []
         new = [i for i in self.points if i not in self.scored]
         if new:

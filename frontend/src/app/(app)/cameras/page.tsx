@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { SettingBadge, searchOnly, useForecasting } from "@/components/setting-badge";
 import { useAuth } from "@/lib/auth-context";
 import {
   ApiError,
+  SETTING_LABELS,
   type Camera,
   type CameraDomain,
   type CameraInput,
@@ -85,6 +87,7 @@ function errorMessage(err: unknown, fallback: string): string {
 export default function CamerasPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
+  const forecasting = useForecasting();
 
   const [cameras, setCameras] = useState<Camera[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -323,6 +326,7 @@ export default function CamerasPage() {
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">Location</th>
                 <th className="px-4 py-3 font-medium">Group</th>
+                <th className="px-4 py-3 font-medium">Setting</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Last seen</th>
                 {isAdmin && <th className="px-4 py-3 font-medium">Actions</th>}
@@ -338,6 +342,9 @@ export default function CamerasPage() {
                   </td>
                   <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">{camera.location}</td>
                   <td className="px-4 py-3 text-zinc-600 dark:text-zinc-400">{camera.group}</td>
+                  <td className="px-4 py-3">
+                    <SettingBadge domain={camera.domain} forecasting={forecasting} />
+                  </td>
                   <td className="px-4 py-3">
                     {camera.status !== "disabled" && liveStates.has(camera.id) ? (
                       <LiveBadge state={liveStates.get(camera.id)!} />
@@ -479,18 +486,26 @@ export default function CamerasPage() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Domain</label>
+                <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Setting</label>
                 <select
                   value={form.domain}
                   onChange={(event) => setForm({ ...form, domain: event.target.value as CameraDomain })}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm capitalize text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
                 >
                   {DOMAINS.map((domain) => (
                     <option key={domain} value={domain}>
-                      {domain}
+                      {SETTING_LABELS[domain]}
+                      {searchOnly(forecasting, domain) ? " (search only, no forecasting)" : ""}
                     </option>
                   ))}
                 </select>
+                {forecasting?.get(form.domain) && (
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {forecasting.get(form.domain)!.forecasting
+                      ? `Footage is searched, and a coming ${forecasting.get(form.domain)!.event} is forecast.`
+                      : "Footage is searched only: there is no forecasting model for this setting."}
+                  </p>
+                )}
               </div>
 
               {testResult && (

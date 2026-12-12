@@ -9,6 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services" / "pfm")
 
 from pfm.model import *  # noqa: E402,F403
 from pfm.model import (  # noqa: E402,F401
-    CLASSES, DISTANCE_WEIGHTS, INPUTS, LABELS, PFM, RANK_GAPS, Config, class_names, distance_weight, domain_loss, kappa,
-    loss, ranking_loss,
+    CLASSES, DISTANCE_WEIGHTS, INPUTS, LABELS, PFM, RANK_GAPS, Config, backbone_digest, class_names, distance_weight,
+    domain_loss, kappa, loss, ranking_loss,
 )

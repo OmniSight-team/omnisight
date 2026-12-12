@@ -11,14 +11,14 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from omnisight_common import AlertSeverity, AlertSource, AlertStatus, Role
+from omnisight_common import AlertSeverity, AlertSource, AlertStatus, Domain, Role
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.db import get_db
 from app.deps import get_current_user, require_role
-from app.models import Alert, Camera, Segment, User, Video
+from app.models import Alert, Camera, DatasetManifest, Segment, User, Video
 from app.videos import _thumb_url
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
@@ -34,6 +34,9 @@ class AlertOut(BaseModel):
     id: int
     camera_id: int | None
     camera_name: str | None
+    # The setting the alert came from (OMNI-1106): its camera's, else its video's camera's, else the dataset the
+    # video was loaded from; the same order the clip vectors are tagged in (`embed_jobs`). None: none of them.
+    domain: Domain | None
     video_id: int | None
     video_name: str | None
     segment_id: int | None
@@ -73,15 +76,21 @@ class AssigneeOut(BaseModel):
     role: Role
 
 
-Reviewer, Assignee = aliased(User), aliased(User)
+Reviewer, Assignee, VideoCamera = aliased(User), aliased(User), aliased(Camera)
+
+_manifest_domain = (
+    select(DatasetManifest.domain).where(DatasetManifest.video_id == Alert.video_id).limit(1).scalar_subquery()
+)
+SETTING = func.coalesce(Camera.domain, VideoCamera.domain, _manifest_domain, type_=Camera.domain.type)
 
 
 def _query():
     return (
         select(Alert, Camera.name, Video.filename, Segment.timestamp_s, Segment.thumb_path, Segment.video_id, Reviewer.email,
-               Assignee.email)
+               Assignee.email, SETTING)
         .outerjoin(Camera, Camera.id == Alert.camera_id)
         .outerjoin(Video, Video.id == Alert.video_id)
+        .outerjoin(VideoCamera, VideoCamera.id == Video.camera_id)
         .outerjoin(Segment, Segment.id == Alert.segment_id)
         .outerjoin(Reviewer, Reviewer.id == Alert.reviewed_by)
         .outerjoin(Assignee, Assignee.id == Alert.assigned_to)
@@ -89,9 +98,9 @@ def _query():
 
 
 def _out(row) -> AlertOut:
-    a, camera_name, video_name, timestamp_s, thumb_path, segment_video_id, reviewer, assignee = row
+    a, camera_name, video_name, timestamp_s, thumb_path, segment_video_id, reviewer, assignee, domain = row
     return AlertOut(
-        id=a.id, camera_id=a.camera_id, camera_name=camera_name, video_id=a.video_id, video_name=video_name,
+        id=a.id, camera_id=a.camera_id, camera_name=camera_name, domain=domain, video_id=a.video_id, video_name=video_name,
         segment_id=a.segment_id, timestamp_s=timestamp_s, thumb_url=_thumb_url(thumb_path),
         # Not on a replay's alert (OMNI-919): its frame is a stored video frame, which the live-frame route refuses.
         frame_url=(f"/cameras/{a.camera_id}/frames/{a.segment_id}/image"
@@ -128,6 +137,7 @@ def list_alerts(
     video_id: int | None = None,
     severity: AlertSeverity | None = None,
     source: AlertSource | None = None,
+    domain: Domain | None = None,
     sort: Literal["newest", "soonest"] = "newest",
     limit: int = Query(100, ge=1, le=MAX_LIMIT),
     db: Session = Depends(get_db),
@@ -137,7 +147,7 @@ def list_alerts(
     (`raised_at + expected_in_s`); alerts with no expected time (rules) come last, newest first."""
     query = _query()
     for column, value in ((Alert.status, status_), (Alert.camera_id, camera_id), (Alert.video_id, video_id),
-                          (Alert.severity, severity), (Alert.source, source)):
+                          (Alert.severity, severity), (Alert.source, source), (SETTING, domain)):
         if value is not None:
             query = query.where(column == value)
     if sort == "soonest":

@@ -149,6 +149,8 @@ class CameraLiveOut(BaseModel):
     name: str
     location: str
     group_name: str
+    # The camera's setting (OMNI-1106), so the wall can mark one the model does not forecast for.
+    domain: Domain
     # live | frozen | offline | stopped, from evidence (app/live_state.py).
     state: Literal["live", "frozen", "offline", "stopped"]
     # When the newest frame arrived (the preview's write time); None when there
@@ -372,6 +374,22 @@ class Sm1Out(BaseModel):
     measured_at: datetime
 
 
+class Sm5Out(BaseModel):
+    """OMNI-1105: one row of SM-5 as measured on held-out (D-71, OMNI-1104). `seed` None is the mean over the seeds,
+    the row D-71 judges (`passes`)."""
+
+    held_out_domain: str
+    # Held-out within-window AUC of the frozen-backbone transfer arm, and of the same model trained from scratch.
+    transfer_acc: float
+    scratch_acc: float
+    # (transfer - scratch) / scratch x 100.
+    lift_pct: float
+    # The arms' training budget: the slice (videos, samples) and the training (epochs, steps).
+    budget: dict[str, int]
+    seed: int | None
+    passes: bool | None = None
+
+
 class EmbeddingStatusOut(BaseModel):
     """OMNI-705: one video's (or one camera's live) admitted frames against their vectors."""
 
@@ -382,3 +400,14 @@ class EmbeddingStatusOut(BaseModel):
     # 0 until clip vectors exist (OMNI-710).
     clips_embedded: int
     model: str
+
+
+class ForecastingSettingOut(BaseModel):
+    """OMNI-1106: one setting and whether the served model forecasts for it (pfm's registry, D-72). `forecasting`
+    false: the setting's cameras are searched, never forecast ("search only, no forecasting")."""
+
+    domain: Domain
+    forecasting: bool
+    # What is forecast, as the page words it (`crime`, `crash`); None when not forecasting.
+    event: str | None
+    model_run_id: str | None

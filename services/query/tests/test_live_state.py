@@ -203,8 +203,9 @@ def test_the_wall_gets_every_camera_with_its_state(operator, previews, monkeypat
     assert got[resuming]["state"] == "offline"  # wanted, but no worker (yet)
     assert got[stopped]["state"] == "stopped"
     item = got[live]
-    assert set(item) == {"camera_id", "name", "location", "group_name", "state", "last_frame_at"}
-    assert (item["name"], item["location"], item["group_name"]) == (f"{NAME_PREFIX}live", "hall", "site-a")
+    assert set(item) == {"camera_id", "name", "location", "group_name", "domain", "state", "last_frame_at"}
+    assert (item["name"], item["location"], item["group_name"], item["domain"]) == (
+        f"{NAME_PREFIX}live", "hall", "site-a", "surveillance")
     seen = datetime.fromisoformat(item["last_frame_at"])
     assert abs((datetime.now(UTC) - seen).total_seconds() - 0.4) < 1.0  # the preview's write time
     assert got[stopped]["last_frame_at"] is None
