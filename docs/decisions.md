@@ -75,7 +75,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-69 | How the model raises alerts: every footage with clip vectors scored (D-68's window), a second warns at `1 − p(Normal) ≥ θ_d`; one alert per run of warning seconds, at its first; "Event coming: crime / crash", the score as confidence, no time; severity crash high, crime high from 0.90 else medium | 2026-11-29 | Agreed (OMNI-911) |
 | D-71 | **Deviation** (SM-5): traffic (CCD) → surveillance (UCF-Crime); a CCD-only backbone frozen with a fresh head against the same model from scratch, both on 10% of UCF-Crime's training videos, 3 seeds, 120 epochs each; held-out within-window AUC, lift ≥ 10% and beyond the seed spread | 2026-12-08 | Agreed (written before training); SM-5 pass on held-out, +68.3% (OMNI-1104) |
 | D-72 | A setting is one registry entry on the loaded forecaster (head, word, window, alarm line); a new one comes in the run's `run.json` with a head trained on the served backbone, frozen, checked by digest; it never replaces an entry or a head | 2026-12-11 | Done (OMNI-1105) |
-| D-74 | Incident reports (Algorithm 6, single camera): Qwen2.5-VL-7B-Instruct served by vLLM on the project's own GPU, one client with a fake for tests; **Deviation:** the query from the alert, not a verification trace (slice 12 skipped); ±30 s window, three retrievals, re-rank 0.5 / 0.3 / 0.2, top 12, 2 s bins, `[C3@14:05:02]` / `[V12@0:34.5]` citations, one synthesis call; an uncited sentence is flagged | 2026-12-14 | Agreed (OMNI-1300, written before building) |
+| D-74 | Incident reports (Algorithm 6, single camera): Qwen2.5-VL-7B-Instruct served by vLLM on our own Modal deployment (one L4, scales to zero, about $1.19 an hour while running; amended 14 Dec from Google Cloud), one client with a fake for tests; **Deviation:** the query from the alert, not a verification trace (slice 12 skipped); ±30 s window, three retrievals, re-rank 0.5 / 0.3 / 0.2, top 12, 2 s bins, `[C3@14:05:02]` / `[V12@0:34.5]` citations, one synthesis call; an uncited sentence is flagged | 2026-12-14 | Agreed (OMNI-1300, written before building) |
 
 ---
 
@@ -2054,11 +2054,25 @@ OMNI-1105 and Cyrine's branch already uses D-73.
   (commit hash) pinned at the first download in OMNI-1301 and stored with every report. Checked on Hugging Face on
   14 Dec: the newest small Qwen models that take images are Qwen3.5-4B and -9B (Mar 2026); not chosen, because
   Phase A names 2.5-VL, its licence and vLLM serving are confirmed, and a 9B in bf16 leaves little room on 24 GB.
-  Changing it later is one setting
-- **Served:** vLLM's OpenAI-compatible server on a Google Cloud **L4** (24 GB); on a **T4** (16 GB), an official
-  4-bit version of the same model if one is published (checked in OMNI-1301), else the run waits for an L4. Reached
-  only from Ahmad's IP, over HTTPS or an SSH tunnel, with a key. The system reads `VLM_URL`, `VLM_MODEL` and
-  `VLM_API_KEY` from `.env`
+  Changing it later is one setting. **Revision pinned (OMNI-1301):** `cc594898137f460bfe9f0759e9844b3ce807cfb5`, the
+  repo's head on 14 Dec, unchanged since 6 Apr 2025
+- **Served (amended 14 Dec, Ahmad: Modal, not Google Cloud, whose GPUs were out of stock everywhere):** our own
+  deployment on **Modal**, a serverless GPU service: our code (`services/reporter/modal_app.py`), our pinned model
+  weights (in a Modal volume of our account), our account. It is not an outside model API: no one else's model sees
+  the frames. vLLM's OpenAI-compatible server, `vllm==0.21.0` with `transformers==5.8.1` (the versions Modal's own
+  vLLM example pins), bf16, 16k context, up to 16 images of at most 448 × 448 pixels per call
+  - **GPU:** one **L4** (24 GB, the 7B in bf16 fits with room for the context); 4 CPU cores, 32 GiB of memory
+  - **Cost while a container runs:** about **$1.19 an hour** (Modal's prices on 14 Dec, per second: L4 $0.000206 →
+    $0.74/h; 4 cores × $0.0000131 → $0.19/h; 32 GiB × $0.00000222 → $0.26/h). Nothing while scaled to zero; the
+    weights' volume is inside the free 1 TiB. The Starter plan includes $30 of compute a month
+  - **Scales to zero:** a container stops after **10 minutes** without a request (`scaledown_window`), so a run of
+    reports shares one start; **at most one container** (`max_containers=1`), so the cost can never multiply. For a
+    demo, one is kept warm by deploying with `min_containers=1` and back to 0 after it
+  - **The key:** the endpoint keeps Modal's default protection (`unauthenticated=False`): a request without a proxy
+    auth token of our workspace is refused by Modal before any container starts, so a stranger cannot even start the
+    GPU. The client sends it as `Authorization: Bearer <token id>.<token secret>`, the OpenAI scheme. The system
+    reads `VLM_URL`, `VLM_MODEL` and `VLM_API_KEY` (that token) from `.env`; Modal's own deploy token also lives
+    only in `.env` or the Modal client's settings, never in the repo
 - **One client, two backends:** the reporter calls "a vision–language model" through one small client. `openai` is
   the real one (the GPU endpoint); `fake` returns fixed sentences citing the ids it was given, for tests only. No
   small local model: the laptop has no GPU and would take minutes per call. When the endpoint cannot be reached the
@@ -2091,6 +2105,7 @@ OMNI-1105 and Cyrine's branch already uses D-73.
   citing an id not in the evidence, is **flagged** and shown as "not cited", never as fact. No second model checks
   the first
 - **Stored with the report:** the model and its revision, the GPU, the time taken, `Q_text`, `R`, the weights and `N`
-- **Privacy:** frames are sent only to the project's own GPU machine, never to an outside API; the key lives in
-  `.env`, never in the repository
+- **Privacy:** frames are sent only to our own deployment on Modal (above), over HTTPS, never to an outside model
+  API; Modal runs the container as Google Cloud would have run the VM. The keys live in `.env`, never in the
+  repository
 

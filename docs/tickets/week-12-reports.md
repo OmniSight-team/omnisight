@@ -21,7 +21,7 @@ clickable citations, PDF export, editing and SM-6 are **slice 14, next week**.
 
 | Day | Ticket |
 |---|---|
-| **Sun 13** | OMNI-1300 · Decision first · OMNI-1301 · The vision–language model on a GPU |
+| **Sun 13** | OMNI-1300 · Decision first · OMNI-1301 · The vision–language model on a GPU (Modal, into Mon) |
 | **Mon 14** | OMNI-1302 · Reports: tables, API and background generation |
 | **Tue 15** | OMNI-1303 · Evidence: retrieve, re-rank, time bins, citations |
 | **Wed 16** | OMNI-1304 · The narrative, from the evidence only |
@@ -49,17 +49,24 @@ clickable citations, PDF export, editing and SM-6 are **slice 14, next week**.
     citation; a sentence without one is flagged, not shown as fact
   - **Privacy:** footage is sent only to the project's own GPU machine, never to an outside API
 
-## OMNI-1301 · The vision–language model on a GPU · Sun 13 Dec
+## OMNI-1301 · The vision–language model on a GPU (Modal) · Sun 13 – Mon 14 Dec
 
-- [ ] A Google Cloud GPU machine: **L4** first, **T4** if L4 is out of stock (with a 4-bit version of the model if
-      needed to fit 16 GB). Auto-stop at 00:00 (the schedule already exists). Ahmad approves the cost
-- [ ] The model served there behind an OpenAI-compatible endpoint, reachable **only from Ahmad's IP** over HTTPS (or
-      an SSH tunnel), with a key
-- [ ] A check from the laptop: 8 frames from a held-out crime clip → a short, sensible description; time per call
-      recorded (p50, max)
-- [ ] `docs/operations-guide.md`: how to start, stop and check the GPU machine, and its cost per hour
-- [ ] **If no GPU can be had on Sunday:** the work goes on with the fake backend; the GPU is retried daily and the
-      day it works is recorded
+**Changed (Ahmad, 14 Dec):** not Google Cloud (its GPUs were out of stock everywhere), but **Modal**: a serverless GPU
+service that starts the model when it is called and bills per second. The same Modal account is used next week to
+run the search and forecasting models for the live cameras.
+
+- [x] **Amend D-74 first:** the model runs on **our own deployment on Modal** (our code, our model weights, our
+      account), not on an outside model API; footage goes only to that deployment. The GPU type (for example L4 or
+      A10G, enough for Qwen2.5-VL-7B), the idle timeout, and the cost per hour recorded
+- [ ] **Ahmad:** creates the Modal account and sets up billing himself; the token goes only into `.env` (never the
+      repo)
+- [ ] `services/reporter/modal_app.py` (or similar): Qwen-VL served on Modal behind an **OpenAI-compatible
+      endpoint**, protected by a key; it **scales to zero** when idle, so it costs nothing while unused
+- [ ] A check from the laptop: 8 frames from a held-out crime clip → a short, sensible description; the time per call
+      recorded, **cold** (first call, the model loading) and **warm** (p50, max)
+- [ ] `docs/operations-guide.md`: how to deploy, call, stop and check it, its cost per hour, and how to keep it warm
+      for a demo
+- [ ] **Until it works:** the rest of the week goes on with the fake backend (D-74's "two backends")
 
 ## OMNI-1302 · Reports: tables, API and background generation · Mon 14 Dec
 

@@ -1,0 +1,11 @@
+[project]
+name = "omnisight-reporter"
+version = "0.1.0"
+requires-python = ">=3.11"
+# Slice 13 (incident reports). OMNI-1301 holds only `modal_app.py`, which is deployed with
+# `uv run --with modal modal deploy services/reporter/modal_app.py` and needs nothing installed
+# here; the reporter's own dependencies come with OMNI-1302.
+dependencies = []
+
+[tool.uv]
+package = false

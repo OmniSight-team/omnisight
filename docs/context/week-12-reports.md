@@ -56,3 +56,63 @@ code, so the build and TC-7 are measured against choices made in advance.
 ### Result
 
 D-74 agreed before any code; `slice-13-reports` created from `master` and pushed. OMNI-1300 done.
+
+---
+
+## OMNI-1301 · The vision–language model on a GPU (Modal)
+
+### Why this ticket exists
+
+D-74 puts Qwen2.5-VL on a GPU of our own; the laptop has none. Every later ticket (the narrative, the pages, TC-7)
+needs the model answering from the laptop, and its cost and how to start and stop it have to be known.
+
+### What was done
+
+2026-12-14 (in progress).
+
+- **First on Google Cloud, then changed:** a VM plan was written first (a setup script for an L4 VM, SSH tunnel,
+  firewall rules to Ahmad's IP, guide section). Ahmad changed the ticket the same day: Google Cloud's GPUs were out of
+  stock everywhere, so **Modal**. The VM script (`scripts/gpu/vlm_setup.sh`, never committed) and its
+  `.gitattributes` line are to be removed; the guide section, `.env.example` and the check script were rewritten
+- **D-74 amended first** (the ticket's first box): our own deployment on Modal, not an outside model API; one L4,
+  4 cores, 32 GiB; about $1.19 an hour while a container runs, from Modal's per-second prices read on 14 Dec
+  (L4 $0.000206, core $0.0000131, GiB $0.00000222); 10 minutes idle then scale to zero; at most one container;
+  protected by Modal's proxy auth; the model revision pinned. Modal's docs and the client were read for each
+  setting, not taken from memory:
+  - `@app.server(...)` parameters from the SDK reference (`gpu`, `cpu`, `memory`, `volumes`, `port`,
+    `startup_timeout`, `scaledown_window`, `min_containers`, `max_containers`, `unauthenticated`); Modal's vLLM
+    example for the image (CUDA 12.9 devel, Python 3.12, `vllm==0.21.0`, `transformers==5.8.1`) and the
+    `@modal.enter` / `@modal.exit` start and stop
+  - GPU names: `"L4"` is valid; `"A10G"` is not (Modal lists `"A10"`)
+  - `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET`: not on the docs pages read, confirmed in the Modal client's own source
+    (`modal.config`, 1.7.0). Proxy tokens: `modal workspace proxy-tokens create`, sent as `Bearer wk-….ws-…`
+    (the CLI's help)
+- **The revision:** `Qwen/Qwen2.5-VL-7B-Instruct` @ `cc594898137f460bfe9f0759e9844b3ce807cfb5`, from Hugging
+  Face's API on 14 Dec (last modified 6 Apr 2025; five safetensors files)
+- `services/reporter/modal_app.py` (new): the app `omnisight-vlm`, class `Server`; vLLM serves the pinned model on
+  port 8000, bf16, 16k context, up to 16 images of at most 448 × 448 pixels, no video; weights in the volume
+  `omnisight-hf-cache`, vLLM's compile cache in `omnisight-vllm-cache`; `VLM_MIN_CONTAINERS=1` at deploy keeps one
+  warm for a demo. `services/reporter/pyproject.toml` (new, no dependencies yet): `services/*` are workspace
+  members, so the folder needs one; `uv.lock` gains the member (6 lines). Modal itself is not a dependency: the
+  deploy runs `uv run --with modal`
+- `scripts/check_vlm.py` (new): 8 frames spread evenly over a clip, long side 448 px, JPEG, one chat call with each
+  frame's time; 6 calls, the first reported as **cold** (nothing is sent before it, so it carries the whole start),
+  the other 5 as **warm** (p50, max); timeout 25 minutes for the first ever start, which also downloads the weights
+- `.env.example`: the slice 13 block (`VLM_URL`, `VLM_MODEL`, `VLM_API_KEY`, `MODAL_TOKEN_ID`,
+  `MODAL_TOKEN_SECRET`), per the shared rules. `docs/operations-guide.md` section 10: set up once, deploy, check,
+  list, logs, keep warm, stop, cost. `scripts/README.md`: the check script
+- **The clip for the check:** `Shoplifting027_x264.mp4`, held-out in `datasets/splits/ucf_crime.csv`, already in
+  `My Drive/omnisight/uploads_to_encode/` (OMNI-919's proof clip)
+
+### Verification performed
+
+- `modal_app.py` imported with the Modal client 1.7.0: the app and the `@app.server` arguments are accepted
+- The check script's frame reading on a local CCD clip (`000026.mp4`: 8 frames, 0.3–4.7 s, about 25 KB each);
+  `ruff` clean on both files
+
+### Not verified
+
+- Everything on Modal: no account yet (Ahmad creates it and sets up billing)
+- Whether vLLM 0.21.0 serves Qwen2.5-VL with these arguments, the cold and warm times, and the description
+- Whether Modal holds a request open through a cold start of several minutes, or answers first with an error the
+  client must retry
