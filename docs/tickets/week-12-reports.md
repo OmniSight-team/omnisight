@@ -1,0 +1,115 @@
+# Sprint 12 · Ahmad — Slice 13: Incident reports
+
+**Sun 13 Dec – Sat 19 Dec 2026 · branch `slice-13-reports`** · read `week-12-shared-rules.md` first
+Board: OmniSight Phase B · Assignee: Ahmad
+
+> **By Sat 19 Dec:** a confirmed alert can be turned into a **written incident report**, assembled automatically from
+> the footage: a chronological account, every sentence tied to the frames behind it, an evidence gallery, and a
+> reports list. The description of what happened comes from a **vision–language model (Qwen-VL) on a GPU**.
+
+**Covers:** FR-7 (first half) · TC-7 (first half)
+**Algorithm:** Algorithm 6 (Phase A): retrieve evidence for the incident's time window from both vector collections,
+re-rank it, group it into time bins with citation ids, and generate a narrative that uses only that evidence.
+**Ships in:** `services/reporter/` (new) · `services/query/` · `frontend/` · `notebooks/`
+
+**Scope this week:** **single-camera reports** first (the plan's own fallback). Multi-camera assembly (AI City),
+clickable citations, PDF export, editing and SM-6 are **slice 14, next week**.
+
+---
+
+## The plan, day by day
+
+| Day | Ticket |
+|---|---|
+| **Sun 13** | OMNI-1300 · Decision first · OMNI-1301 · The vision–language model on a GPU |
+| **Mon 14** | OMNI-1302 · Reports: tables, API and background generation |
+| **Tue 15** | OMNI-1303 · Evidence: retrieve, re-rank, time bins, citations |
+| **Wed 16** | OMNI-1304 · The narrative, from the evidence only |
+| **Thu 17** | OMNI-1305 · The pages: Generate, Report, Reports list |
+| **Fri 18** | OMNI-1306 · TC-7 (first half) and the proof |
+| **Sat 19** | OMNI-1307 · Docs and merge (after Cyrine's branch) |
+
+---
+
+## OMNI-1300 · The decision, before any code · Sun 13 Dec
+
+- [ ] **Git first:** the steps in `week-12-shared-rules.md` ("Before anything", steps 1 and 3): push `master` with
+      these tickets, then create and push `slice-13-reports` from it
+
+- [ ] **D-72**, written before building:
+  - **The model:** Qwen2.5-VL-7B (or the newest Qwen-VL release at that date, checked and pinned), on a **GPU**;
+    how it is served (an OpenAI-compatible server such as vLLM on the GPU machine) and how the system reaches it (a
+    URL in `.env`)
+  - **One interface, two backends:** the reporter talks to "a vision–language model" through one small client; the
+    **GPU endpoint** is the real one, and a **small local model or a fake** is used only for tests and when the GPU
+    machine is off (the report then says it was not generated)
+  - **The incident window:** for example 30 s before the alert to 30 s after it, from the alert's camera or video
+  - **Evidence:** how many frames per time bin, their size, and the citation id format (e.g. `[E3]`)
+  - **Grounding rule:** the narrative may state only what the cited frames show; every sentence carries at least one
+    citation; a sentence without one is flagged, not shown as fact
+  - **Privacy:** footage is sent only to the project's own GPU machine, never to an outside API
+
+## OMNI-1301 · The vision–language model on a GPU · Sun 13 Dec
+
+- [ ] A Google Cloud GPU machine: **L4** first, **T4** if L4 is out of stock (with a 4-bit version of the model if
+      needed to fit 16 GB). Auto-stop at 00:00 (the schedule already exists). Ahmad approves the cost
+- [ ] The model served there behind an OpenAI-compatible endpoint, reachable **only from Ahmad's IP** over HTTPS (or
+      an SSH tunnel), with a key
+- [ ] A check from the laptop: 8 frames from a held-out crime clip → a short, sensible description; time per call
+      recorded (p50, max)
+- [ ] `docs/operations-guide.md`: how to start, stop and check the GPU machine, and its cost per hour
+- [ ] **If no GPU can be had on Sunday:** the work goes on with the fake backend; the GPU is retried daily and the
+      day it works is recorded
+
+## OMNI-1302 · Reports: tables, API and background generation · Mon 14 Dec
+
+- [ ] Tables (one migration, from Sunday's `master` head): `reports(id, alert_id, narrative, status, generated_by,
+      model, created_at, finalised_at)` and `report_citations(id, report_id, segment_id, camera_id, timestamp_s,
+      rank)`
+- [ ] `POST /reports/generate {alert_id}` → `{report_id, status}`: only for a **confirmed** alert; generation runs in
+      the **background** with a status (`queued`, `gathering evidence`, `writing`, `done`, `failed`)
+- [ ] `GET /reports/{id}` → `{narrative, timeline:[{t, text, citation_ids}], citations:[{id, segment_id, camera,
+      timestamp_s, thumb_url}], status}`
+- [ ] `GET /reports?from=&to=&camera_id=` for the list
+- [ ] Roles: operators and analysts generate and read; the same rules as alerts; tests for 200 / 403 / 401
+
+## OMNI-1303 · Evidence: retrieve, re-rank, time bins, citations · Tue 15 Dec
+
+- [ ] From the alert: a short query (the setting, "event coming", the camera), and the incident window
+- [ ] Retrieve from **both** collections (scene and action vectors), **scoped to the window** and the camera
+- [ ] **Re-rank** by similarity, **closeness in time** to the alert, and camera (similarity alone gives poor evidence)
+- [ ] Group into **time bins** (for example 5 s) and give every kept frame a **citation id**
+- [ ] Tested on hand-made data: frames outside the window never appear; bins are in time order; ids are unique
+
+## OMNI-1304 · The narrative, from the evidence only · Wed 16 Dec
+
+- [ ] For each time bin: its frames go to the vision–language model, which describes what is seen (one or two
+      sentences, cited with that bin's ids)
+- [ ] The bins' descriptions become a **chronological account** (a short opening line, then the timeline), each
+      sentence keeping its citations
+- [ ] **Grounding check:** a sentence without a citation, or citing a frame outside the evidence, is flagged
+- [ ] The model, its version and the time taken are stored with the report
+
+## OMNI-1305 · The pages · Thu 17 Dec
+
+- [ ] **Generate report** on a confirmed alert (Alerts page), with a **progress state** while it runs
+- [ ] **Report page:** the chronological account; the **evidence gallery** (each frame with camera and time); which
+      camera and over what window
+- [ ] **Reports list:** everything generated, searchable by date and camera, newest first
+- [ ] "Reports" in the sidebar and `/nav` for the reviewing roles (one entry, see the shared rules)
+
+## OMNI-1306 · TC-7 (first half) and the proof · Fri 18 Dec
+
+- [ ] **TC-7, first half:** for one confirmed alert from a held-out clip (the replay crash or crime), generate a
+      report and confirm it is a structured dossier with every event timestamped and cited; repeat for a second
+      alert. Time to generate recorded
+- [ ] Screenshots: Generate → progress → the report → the list
+- [ ] `results.md`: TC-7 (first half), the generation time, the model and the GPU
+
+## OMNI-1307 · Docs and merge · Sat 19 Dec
+
+- [ ] `requirements-tracker.md`: FR-7 (first half), TC-7 (first half); FR-6 marked **skipped** (verification
+      cascade) with the reason, and the vision–language model's new place in the reports
+- [ ] `docs/architecture/`: the reporter and Algorithm 6
+- [ ] After Cyrine's branch is merged: merge `slice-13-reports`, add the `alembic merge heads` migration,
+      `uv run pytest` passes
