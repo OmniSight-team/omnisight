@@ -19,8 +19,9 @@ code, so the build and TC-7 are measured against choices made in advance.
 
 - **Git:** step 1 of the shared rules done. `master` with the sprint-12 tickets pushed to `main` on GitHub
   (`c76c00b`), then the setup commands fixed for the branch name (`a23fc38`: a local `master` pushes with
-  `git push origin master:main`; Cyrine's clone uses `main`). `slice-13-reports` not created yet at the time of
-  writing
+  `git push origin master:main`; Cyrine's clone uses `main`). D-74 was first committed on `master` by mistake
+  (`4be3657`, not pushed); Ahmad created `slice-13-reports` at that commit, reset `master` to `a23fc38` and pushed
+  the branch. `master` and `main` both at `a23fc38`, `slice-13-reports` at `4be3657` on GitHub
 - **Decision number:** the ticket said D-72, but D-72 already exists (OMNI-1105, 11 Dec), and Cyrine's branch
   `slice-15-mcp` was already pushed with her ticket saying D-73. Ahmad's decision became **D-74**; the shared rules
   and the reports ticket changed to match, Cyrine's side unchanged
@@ -54,4 +55,4 @@ code, so the build and TC-7 are measured against choices made in advance.
 
 ### Result
 
-D-74 agreed before any code. The git box stays open until `slice-13-reports` is created and pushed.
+D-74 agreed before any code; `slice-13-reports` created from `master` and pushed. OMNI-1300 done.

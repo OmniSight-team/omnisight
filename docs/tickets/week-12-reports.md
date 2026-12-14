@@ -33,7 +33,7 @@ clickable citations, PDF export, editing and SM-6 are **slice 14, next week**.
 
 ## OMNI-1300 · The decision, before any code · Sun 13 Dec
 
-- [ ] **Git first:** the steps in `week-12-shared-rules.md` ("Before anything", steps 1 and 3): push `master` with
+- [x] **Git first:** the steps in `week-12-shared-rules.md` ("Before anything", steps 1 and 3): push `master` with
       these tickets, then create and push `slice-13-reports` from it
 
 - [x] **D-74** (D-72 was taken by OMNI-1105), written before building:
