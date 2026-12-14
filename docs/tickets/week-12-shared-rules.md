@@ -70,7 +70,8 @@ Then: *"Read `docs/tickets/week-12-shared-rules.md` and `docs/tickets/week-12-re
    Sunday. Two heads are expected; **Ahmad adds one `alembic merge heads` migration** when merging on Saturday.
 5. **Merge order on Saturday:** Cyrine's branch first, then Ahmad's (with the merge migration). `uv run pytest` passes
    after each merge.
-6. **Decision numbers:** Ahmad takes **D-72**, Cyrine takes **D-73**, so they never collide.
+6. **Decision numbers:** Cyrine takes **D-73**, Ahmad takes **D-74** (D-72 was already taken by OMNI-1105), so they
+   never collide.
 7. **A short check-in each evening:** what was done, anything that touches a shared file.
 8. **Nothing starts the AI workers on live cameras on the laptop** (D-70 stays). Search for Cyrine uses the videos and
    encoded vectors from Ahmad's shared Drive, added with `scripts/add_from_drive.py`.

@@ -36,7 +36,7 @@ clickable citations, PDF export, editing and SM-6 are **slice 14, next week**.
 - [ ] **Git first:** the steps in `week-12-shared-rules.md` ("Before anything", steps 1 and 3): push `master` with
       these tickets, then create and push `slice-13-reports` from it
 
-- [ ] **D-72**, written before building:
+- [x] **D-74** (D-72 was taken by OMNI-1105), written before building:
   - **The model:** Qwen2.5-VL-7B (or the newest Qwen-VL release at that date, checked and pinned), on a **GPU**;
     how it is served (an OpenAI-compatible server such as vLLM on the GPU machine) and how the system reaches it (a
     URL in `.env`)

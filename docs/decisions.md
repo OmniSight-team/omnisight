@@ -75,6 +75,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-69 | How the model raises alerts: every footage with clip vectors scored (D-68's window), a second warns at `1 − p(Normal) ≥ θ_d`; one alert per run of warning seconds, at its first; "Event coming: crime / crash", the score as confidence, no time; severity crash high, crime high from 0.90 else medium | 2026-11-29 | Agreed (OMNI-911) |
 | D-71 | **Deviation** (SM-5): traffic (CCD) → surveillance (UCF-Crime); a CCD-only backbone frozen with a fresh head against the same model from scratch, both on 10% of UCF-Crime's training videos, 3 seeds, 120 epochs each; held-out within-window AUC, lift ≥ 10% and beyond the seed spread | 2026-12-08 | Agreed (written before training); SM-5 pass on held-out, +68.3% (OMNI-1104) |
 | D-72 | A setting is one registry entry on the loaded forecaster (head, word, window, alarm line); a new one comes in the run's `run.json` with a head trained on the served backbone, frozen, checked by digest; it never replaces an entry or a head | 2026-12-11 | Done (OMNI-1105) |
+| D-74 | Incident reports (Algorithm 6, single camera): Qwen2.5-VL-7B-Instruct served by vLLM on the project's own GPU, one client with a fake for tests; **Deviation:** the query from the alert, not a verification trace (slice 12 skipped); ±30 s window, three retrievals, re-rank 0.5 / 0.3 / 0.2, top 12, 2 s bins, `[C3@14:05:02]` / `[V12@0:34.5]` citations, one synthesis call; an uncited sentence is flagged | 2026-12-14 | Agreed (OMNI-1300, written before building) |
 
 ---
 
@@ -2042,4 +2043,54 @@ OMNI-1105, for NFR-6b ("new prediction types can be added without changing exist
 - **Why not a new model per setting:** one service, one backbone in memory, and the existing heads' answers stay
   bit-identical (tested: a fake sports head added, surveillance and traffic forecasts equal field for field)
 - **Not built:** training a head for a real new setting; sports stays without one (search only)
+
+## D-74 · Incident reports: the model, the evidence and the grounding rule · 2026-12-14
+
+OMNI-1300, written before any report code. Algorithm 6 (§3.5.6, Appendix B.6), **single camera** this week (the
+plan's fallback); multi-camera assembly, FOV overlap and SM-6 are slice 14. Numbered D-74: D-72 was taken by
+OMNI-1105 and Cyrine's branch already uses D-73.
+
+- **The model:** `Qwen/Qwen2.5-VL-7B-Instruct`, the model Phase A names (A.3), Apache-2.0, bf16, its revision
+  (commit hash) pinned at the first download in OMNI-1301 and stored with every report. Checked on Hugging Face on
+  14 Dec: the newest small Qwen models that take images are Qwen3.5-4B and -9B (Mar 2026); not chosen, because
+  Phase A names 2.5-VL, its licence and vLLM serving are confirmed, and a 9B in bf16 leaves little room on 24 GB.
+  Changing it later is one setting
+- **Served:** vLLM's OpenAI-compatible server on a Google Cloud **L4** (24 GB); on a **T4** (16 GB), an official
+  4-bit version of the same model if one is published (checked in OMNI-1301), else the run waits for an L4. Reached
+  only from Ahmad's IP, over HTTPS or an SSH tunnel, with a key. The system reads `VLM_URL`, `VLM_MODEL` and
+  `VLM_API_KEY` from `.env`
+- **One client, two backends:** the reporter calls "a vision–language model" through one small client. `openai` is
+  the real one (the GPU endpoint); `fake` returns fixed sentences citing the ids it was given, for tests only. No
+  small local model: the laptop has no GPU and would take minutes per call. When the endpoint cannot be reached the
+  report ends `failed` with that reason; no narrative is written without the model
+- **Only a confirmed alert** gets a report (FR-7: after an operator confirms)
+- **Deviation (line 1, the query):** Phase A summarises the verification trace (`coc_trace`), which does not exist
+  because slice 12 is skipped. `Q_text` is made from the alert itself with a fixed template, no model: its setting
+  and event, e.g. "surveillance footage of a crime" for "Event coming: crime", "traffic footage of a crash" for
+  "Event coming: crash"; a rule alert uses its event type ("motion in a restricted zone")
+- **The window (line 3):** `R = 30 s`, timestamps in `[t − 30 s, t + 30 s]`, `t` the alert's segment time, on the
+  alert's own footage (`camera_id` or `video_id`). 30 s is the crime forecaster's window (D-68); a CCD clip is
+  shorter, so it is covered whole
+- **Retrieval (line 4), the three queries Phase A has:** `frame_vectors` with SigLIP 2's text vector of `Q_text`
+  (`K1 = 50`); `clip_vectors` with InternVideo2's text vector (`K2 = 50`); `clip_vectors` with the alert segment's own
+  clip vector `e_c*` (`K2 = 50`), skipped when that segment has none. An item found more than once keeps its best score
+- **Re-rank (lines 5–7):** `score = 0.5·sim + 0.3·temporal + 0.2·spatial`. `sim` is min–max scaled within each
+  query's list, as the three queries' cosines are on different scales; `temporal = 1 − |x.t − t| / R`; `spatial` is 1
+  on the alert's own camera or video, 0 otherwise (all 1 this week; slice 14 brings camera overlap). The weights are
+  chosen by hand, not tuned, and said so. **Top `N = 12`** kept
+- **Bins (lines 8–9):** 2 s, `floor(timestamp / 2 s)` as B.6 writes it (the ticket's "for example 5 s" gives way to
+  Phase A). Line 9's FOV filter keeps everything on one camera
+- **Citations (line 10):** `format(camera, timestamp)`: `[C3@14:05:02]` on a camera (wall-clock time), `[V12@0:34.5]`
+  on a video (minutes:seconds into it). The ticket's `[E3]` gives way to Phase A's format
+- **Synthesis (line 11), one call as B.6 writes it:** all kept frames (the stored frame image, long side 448 px),
+  each preceded by its citation id and time, in time order, with the dossier template (one opening line, then one
+  timeline line per bin) and the instruction "Cite every claim by [cite_id]; introduce no facts not in evidence".
+  If one call proves too slow or too long for the model, describing each bin by itself is a separate deviation,
+  recorded then
+- **Grounding rule:** each sentence must carry at least one citation id from the evidence. A sentence with none, or
+  citing an id not in the evidence, is **flagged** and shown as "not cited", never as fact. No second model checks
+  the first
+- **Stored with the report:** the model and its revision, the GPU, the time taken, `Q_text`, `R`, the weights and `N`
+- **Privacy:** frames are sent only to the project's own GPU machine, never to an outside API; the key lives in
+  `.env`, never in the repository
 
