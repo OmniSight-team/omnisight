@@ -24,13 +24,15 @@ git checkout master
 git status                      # leftover sprint-11 changes: commit them first, or ask Claude Code what they are
 git add docs/tickets/week-12-*.md
 git commit -m "docs: add the sprint 12 tickets for reports and MCP"
-git push
+git push origin master:main     # local master pushes to main on GitHub; a plain `git push` refuses
 ```
 
-**2. Cyrine: pull `master`, update the running system, start her branch.**
+**2. Cyrine: pull `main`, update the running system, start her branch.**
+
+On GitHub the branch is `main`, so in her clone it is `main` too (Ahmad's local `master` is the same branch).
 
 ```
-git checkout master
+git checkout main
 git status                      # must be clean; if not, commit or stash her own changes first
 git pull
 docker compose up -d --build
