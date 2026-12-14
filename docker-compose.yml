@@ -308,6 +308,25 @@ services:
       - query
       - frontend
 
+  # --- Slice 13 · incident reports (Ahmad, OMNI-1302, D-74) ---
+  # Writes the reports asked for through `POST /reports/generate`, one at a time, from the database.
+  # No port. The source is mounted, as pfm's is: `docker compose restart reporter` picks up a change.
+  reporter:
+    build:
+      context: .
+      dockerfile: services/reporter/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+    volumes:
+      - ./services/common:/workspace/services/common
+      - ./services/reporter:/workspace/services/reporter
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   frontend_node_modules:

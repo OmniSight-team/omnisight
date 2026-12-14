@@ -2367,6 +2367,20 @@ dev = [{ name = "httpx", specifier = ">=0.28.1" }]
 name = "omnisight-reporter"
 version = "0.1.0"
 source = { virtual = "services/reporter" }
+dependencies = [
+    { name = "omnisight-common" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic-settings" },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "omnisight-common", editable = "services/common" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.5" },
+    { name = "pydantic-settings", specifier = ">=2.15.0" },
+    { name = "sqlalchemy", specifier = ">=2.0.52" },
+]
 
 [[package]]
 name = "open-clip-torch"

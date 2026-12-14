@@ -116,3 +116,88 @@ needs the model answering from the laptop, and its cost and how to start and sto
 - Whether vLLM 0.21.0 serves Qwen2.5-VL with these arguments, the cold and warm times, and the description
 - Whether Modal holds a request open through a cold start of several minutes, or answers first with an error the
   client must retry
+
+---
+
+## OMNI-1302 · Reports: tables, API and background generation
+
+### Why this ticket exists
+
+FR-7 needs a report to be asked for on a confirmed alert, written in the background (the model takes seconds to
+minutes) and read back with its timeline and evidence. The tables, the API and the loop come first, so OMNI-1303
+(evidence) and OMNI-1304 (the narrative) only fill in the two stages.
+
+### What was done
+
+2026-12-14.
+
+- **The tables** (`services/query/app/models.py`, at the end of the file as the shared rules ask; migration
+  `e1a7c3d9b5f2_create_reports.py` from `master`'s head `d5f2b8c4a6e1`): the ticket's columns, plus what D-74 and the
+  API need. `reports`: `timeline` (JSONB, the account sentence by sentence with its citation ids), `error` (why it
+  failed), `generation` (JSONB, what D-74 stores: model revision, GPU, time taken, `Q_text`, `R`, weights, `N`) and
+  `finished_at`. `report_citations`: `cite_id` (D-74's `C3@14:05:02` / `V12@0:34.5`) and `video_id` (an alert can be
+  on a video). The database keeps it consistent: a final report has `finished_at`, a failed one has `error`, a
+  citation is on a camera or a video, and a citation id is unique within its report. A report goes with its alert
+  (CASCADE); a pruned frame leaves its citation (SET NULL)
+- **The statuses** (`omnisight_common/reports.py`, new, shared by `query` and `reporter`): `queued`,
+  `gathering_evidence`, `writing`, `done`, `failed` (the ticket's words, with underscores)
+- **The API** (`services/query/app/reports.py`, two lines in `main.py`):
+  - `POST /reports/generate {alert_id}`: 404 if there is no alert, 409 if it is not confirmed; 202 with a new
+    `queued` report; **200 with the existing one** while one is running or once one is done (two clicks never start
+    two generations, and the GPU is not paid twice); after a failure a new one is queued. The alert row is locked,
+    so two requests at once cannot both queue
+  - `GET /reports/{id}`: status, alert's event, camera or video, who asked, the narrative, the timeline, the
+    citations in time order with camera, time, rank and thumbnail, the error, the model
+  - `GET /reports?from=&to=&camera_id=`, plus `video_id` and `status`: newest first; `from` / `to` bound when it was
+    asked for
+  - **Roles:** operators and analysts generate and read; admins and others get 403, no token 401. The ticket says
+    "operators and analysts generate and read"; Phase A's use case "Generate Forensic Dossier" is theirs too. Today
+    `/nav` shows Incident Reports to analysts and admins: OMNI-1305 changes that entry to the reviewing roles
+- **The background generation: a new `reporter` service** (`services/reporter/`, its Dockerfile and a block at the
+  end of `docker-compose.yml`), as `pfm` is: no port, raw SQL over the tables `query` owns. It claims the oldest
+  queued report (`FOR UPDATE SKIP LOCKED`), sets `gathering_evidence`, runs the evidence stage, sets `writing`,
+  runs the writing stage, then stores the narrative, the timeline and the citations in **one transaction** as
+  `done`. Any error ends it `failed` with the reason and keeps nothing half-written. At start it queues again any
+  report a restart caught mid-way. Why a service and not a background task in `query`: a report outlives a
+  `query` restart, and the slow part (the model) never holds an API worker
+- **The stages are passed in:** OMNI-1303 and OMNI-1304 build them. Until then the service runs `NotBuiltStages`,
+  and a report asked for now ends `failed` with "evidence retrieval is not built yet (OMNI-1303)", rather than
+  inventing evidence. The stages get the engine, not an open connection, so the writing stage never holds a
+  transaction open while it waits on the model
+- `services/reporter/pyproject.toml` now has its dependencies (common, SQLAlchemy, psycopg, pydantic-settings);
+  `uv.lock` gains them
+
+### Verification performed
+
+- `services/query/tests/test_reports.py` (9 tests) and `services/reporter/tests/test_reporter_worker.py` (6), on the
+  test database: 15 passed. They cover 202 then 200 for the same alert, a new one after a failure, 409 / 404,
+  a running report showing only its status, a done one with its timeline (an entry of another shape left out) and
+  citations in time order, the list's order and filters, 401 / 403 / 200 on all three routes, the database
+  constraints, every status in order while the stages run, a failure in either stage (reason kept, nothing
+  stored), the not-built message, oldest first one at a time, and the restart
+- The migration rendered as SQL, downgraded and upgraded again on the test database; one Alembic head
+- `ruff`: only B008 (`Depends` / `Query` in defaults), the codebase's FastAPI pattern, as in `alerts.py`
+- **The whole suite:** 925 passed, 1 skipped. A first run with only Postgres up had 25 failed and 26 errors, all
+  in tests that need RabbitMQ or Qdrant (the publisher, the consumers, the embedding jobs); with both started,
+  none failed
+- **On the running stack** (Docker Desktop started for it; `postgres`, `rabbitmq`, `qdrant`, `query`, `reporter`):
+  - the stack's database migrated with the documented command: `d5f2b8c4a6e1 -> e1a7c3d9b5f2`
+  - **found and fixed:** the first `reporter` container stopped with "No module named reporter": the package is not
+    installed (`package = false`) and was not on the path. `pfm` gets around it with uvicorn's `--app-dir`; the
+    reporter's Dockerfile now sets `PYTHONPATH=/workspace/services/reporter`. After that it starts and logs
+    "reporter started, looking for queued reports every 2.0 s". The tests could not catch this: they put the
+    folder on the path themselves
+  - through the real API on the stack's one confirmed alert (#14, camera 2456, "Sustained motion in zone"), with a
+    token minted inside `query` for the seeded operator (no password typed): `POST /reports/generate` → 202,
+    report 1 `queued`; again → 200, the same report; 2 s later `GET /reports/1` → `failed`, "evidence retrieval is
+    not built yet (OMNI-1303)", `finished_at` set, no narrative or citations; the reporter's log the same; no token
+    → 401. Report 1 is left in the stack's database as the record of this check
+
+### Not verified
+
+- A report reaching `done` on the stack: it needs OMNI-1303 and OMNI-1304's stages
+
+### Result
+
+The tables, the API and the background loop work on the running stack; every report fails with a clear message
+until the evidence and the narrative stages exist (OMNI-1303, OMNI-1304).

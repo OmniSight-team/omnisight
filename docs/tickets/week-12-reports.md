@@ -70,15 +70,15 @@ run the search and forecasting models for the live cameras.
 
 ## OMNI-1302 · Reports: tables, API and background generation · Mon 14 Dec
 
-- [ ] Tables (one migration, from Sunday's `master` head): `reports(id, alert_id, narrative, status, generated_by,
+- [x] Tables (one migration, from Sunday's `master` head): `reports(id, alert_id, narrative, status, generated_by,
       model, created_at, finalised_at)` and `report_citations(id, report_id, segment_id, camera_id, timestamp_s,
       rank)`
-- [ ] `POST /reports/generate {alert_id}` → `{report_id, status}`: only for a **confirmed** alert; generation runs in
+- [x] `POST /reports/generate {alert_id}` → `{report_id, status}`: only for a **confirmed** alert; generation runs in
       the **background** with a status (`queued`, `gathering evidence`, `writing`, `done`, `failed`)
-- [ ] `GET /reports/{id}` → `{narrative, timeline:[{t, text, citation_ids}], citations:[{id, segment_id, camera,
+- [x] `GET /reports/{id}` → `{narrative, timeline:[{t, text, citation_ids}], citations:[{id, segment_id, camera,
       timestamp_s, thumb_url}], status}`
-- [ ] `GET /reports?from=&to=&camera_id=` for the list
-- [ ] Roles: operators and analysts generate and read; the same rules as alerts; tests for 200 / 403 / 401
+- [x] `GET /reports?from=&to=&camera_id=` for the list
+- [x] Roles: operators and analysts generate and read; the same rules as alerts; tests for 200 / 403 / 401
 
 ## OMNI-1303 · Evidence: retrieve, re-rank, time bins, citations · Tue 15 Dec
 
