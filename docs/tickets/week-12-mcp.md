@@ -30,11 +30,13 @@ Board: OmniSight Phase B · Assignee: Cyrine
 
 ## OMNI-1500 · Set up, and the decision · Sun 13 Dec
 
-- [ ] **Git first:** the steps in `week-12-shared-rules.md` ("Before anything", step 2): pull `master`, update the
+- [x] **Git first:** the steps in `week-12-shared-rules.md` ("Before anything", step 2): pull `master`, update the
       running system (build, migrations), create and push `slice-15-mcp`; `seed_admin.py` if her database is new
 - [ ] **Data for search:** from Ahmad's shared Drive, add the 9 VIRAT demo videos **with their encoded vectors**
       using `scripts/add_from_drive.py`; one search returns results on the Search page
-- [ ] **D-73**, written before building:
+      *(2026-12-14: Ahmad's shared `ready` folder holds 3 videos, not the 9 VIRAT ones; those 3 are already in with
+      both vectors and a fused search returns results. The 9 VIRAT wait on Ahmad sharing their ready folders)*
+- [x] **D-73**, written before building:
   - **FastMCP** (version pinned) and the transport (HTTP, so an agent connects over the network)
   - **The four capabilities** and their exact inputs and outputs:
     `search_video_semantics(query, k)`, `analyze_temporal_action(segment_id)` (what happens around that moment:

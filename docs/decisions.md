@@ -75,6 +75,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-69 | How the model raises alerts: every footage with clip vectors scored (D-68's window), a second warns at `1 − p(Normal) ≥ θ_d`; one alert per run of warning seconds, at its first; "Event coming: crime / crash", the score as confidence, no time; severity crash high, crime high from 0.90 else medium | 2026-11-29 | Agreed (OMNI-911) |
 | D-71 | **Deviation** (SM-5): traffic (CCD) → surveillance (UCF-Crime); a CCD-only backbone frozen with a fresh head against the same model from scratch, both on 10% of UCF-Crime's training videos, 3 seeds, 120 epochs each; held-out within-window AUC, lift ≥ 10% and beyond the seed spread | 2026-12-08 | Agreed (written before training); SM-5 pass on held-out, +68.3% (OMNI-1104) |
 | D-72 | A setting is one registry entry on the loaded forecaster (head, word, window, alarm line); a new one comes in the run's `run.json` with a head trained on the served backbone, frozen, checked by digest; it never replaces an entry or a head | 2026-12-11 | Done (OMNI-1105) |
+| D-73 | **Deviation** (§3.3.3: MCP inside the query service): MCP is its own `mcp` service (FastMCP 4.2.9, Streamable HTTP at `https://localhost/mcp`), a thin client of the query API; three tools and a live alert resource; scoped keys `osk_…` stored as SHA-256, acting as one user and never beyond that user's role; every check, log and the rate limit (60 calls/min per key, 429 → tool error) in the query service | 2026-12-14 | Agreed (written before building, OMNI-1500) |
 
 ---
 
@@ -2042,4 +2043,73 @@ OMNI-1105, for NFR-6b ("new prediction types can be added without changing exist
 - **Why not a new model per setting:** one service, one backbone in memory, and the existing heads' answers stay
   bit-identical (tested: a fake sports head added, surveillance and traffic forecasts equal field for field)
 - **Not built:** training a head for a real new setting; sports stays without one (search only)
+
+## D-73 · Integrations: the MCP service, scoped keys, the live alert stream · 2026-12-14
+
+OMNI-1500, for FR-8, NFR-7 (integrations) and TC-8. Written before building.
+
+**Deviation (Phase A §3.3.3).** Phase A puts the FastMCP server inside the query service ("FastAPI for REST, FastMCP
+for MCP"). It is built as **its own service, `services/mcp/`**, a thin client of the query API. Why: the sprint's
+ownership split (`week-12-shared-rules.md`), NFR-6a (the MCP side can be replaced or restarted without touching the
+API the dashboard uses), and a failing agent cannot take the dashboard's API down with it. What Phase A asks of it is
+unchanged: FastMCP, a persistent session, three tools and one live alert stream, no custom integration code.
+
+- **Library and transport:** `fastmcp==4.2.9` (the newest on PyPI on 2026-12-14; if it does not install or its API
+  breaks, the newest that works is pinned and written here). **Streamable HTTP**, the MCP specification's network
+  transport, at `https://localhost/mcp` through nginx (TLS, as everything else). The `mcp` container is not exposed
+  otherwise
+- **Where the checks live:** in the query service (`app/integrations*.py`), next to the database. The MCP service
+  forwards the agent's key on every call to `/integrations/agent/*`; those routes check the key, log the call, apply
+  the rate limit and then run **the same functions the dashboard's routes run** (search, the alert list, the
+  forecast), with the key's user. So an agent can never see what its user could not (NFR-7), and swapping a backend
+  leaves the tools unchanged (NFR-6a, OMNI-1505)
+
+**The four capabilities**
+
+| Capability | Input | Output |
+|---|---|---|
+| `search_video_semantics` (tool) | `query` (text, 1–1000 chars), `k` (1–50, default 5) | `{results: [{segment_id, video_id, filename, camera {id, name} \| null, timestamp_s, captured_at, score, matched_by, thumb_url}], total, elapsed_ms}`: the Search page's fused search (D-44's per-footage cap not applied) |
+| `analyze_temporal_action` (tool) | `segment_id` (int) | `{segment {segment_id, video_id, filename, camera, timestamp_s, captured_at, thumb_url}, neighbours: [{segment_id, timestamp_s, thumb_url}], forecast {event_coming, score, theta, domain, model_run_id} \| null, forecast_note}`: the kept frames of the same video or camera within **±10 s**, in time order; the forecast is pfm's `/predict/{segment_id}` (D-68); where the setting has no model or the frame no clip vector, `forecast` is null and `forecast_note` says why |
+| `get_predictive_alerts` (tool) | `status` (`new` / `confirmed` / `dismissed`, optional), `limit` (1–100, default 20) | `[{id, event_type, domain, camera {id, name} \| null, video_id, segment_id, timestamp_s, confidence, expected_in_s, severity, status, raised_at, thumb_url}]`, newest first: the Alerts page's list, without reviewers' and assignees' emails |
+| `alerts://live` (resource, subscribable) | — | the 20 newest alerts, same fields. When a new alert is raised, every subscribed session gets the MCP `notifications/resources/updated` for `alerts://live` and reads it; the agent tells new ones by `id` |
+
+- **Live stream, how it is fed:** for each subscribed session the MCP service asks the query service every **1 s**
+  for alerts after the last id it saw, with that session's key. Target for TC-8: a synthetic alert reaches the agent
+  in **< 2 s** (Phase A gives no number; 1 s poll plus delivery). Polling is the ticket's "minimal form" made
+  push-like; if FastMCP 4.2.9 cannot send resource-updated notifications, the agent polls the resource and that is
+  written here
+- **Verified alerts:** Phase A streams alerts that passed the verification cascade; slice 12 is skipped, so the
+  stream carries the model's alerts as raised (the same ones the Alerts page shows)
+- **URLs:** `thumb_url` is made absolute with `OMNISIGHT_PUBLIC_URL` (default `https://localhost`)
+
+**Keys**
+
+- **Format:** `osk_` + 32 random bytes, URL-safe base64 (`secrets.token_urlsafe(32)`), 47 characters. Stored only as
+  its **SHA-256** hex (a random 256-bit key needs no slow hash), unique; returned **once**, by the create call
+- **Scopes:** `search` (the search tool), `analyze` (the analysis tool), `alerts:read` (the alerts tool),
+  `alerts:stream` (the live resource). A call outside the key's scopes is refused
+- **Owner and role:** a key acts as **one user**: the admin who creates it, or an active user the admin names
+  (`user_id`, optional). At creation a scope the user's role cannot use is refused; at every call the user's
+  current role is checked against the same role list as the dashboard's route (search: operator, analyst, admin;
+  alerts and analysis: every signed-in role). A disabled user's keys stop working
+- **Revoking:** sets `revoked_at`; every call reads the key from the database, so the very next call is refused
+  (and the live stream stops at its next poll, ≤ 1 s)
+- **Admin only:** create, revoke, list keys, read the log
+
+**Answers when refused** (the query service's HTTP status; the MCP tool returns an MCP tool error with the message)
+
+| Case | Status | Message |
+|---|---|---|
+| No key, unknown key, revoked key | 401 | `invalid or revoked key` |
+| Scope missing | 403 | `key lacks scope <scope>` |
+| User's role cannot do it | 403 | `insufficient role` |
+| Over the rate limit | 429, `Retry-After` | `rate limit: 60 calls per minute; retry in <n> s` |
+
+- **Rate limit:** **60 calls per minute per key**, a sliding 60 s window counted from `api_requests` (so it survives
+  a restart). Tool calls and resource reads count; the live stream's 1 s polls do not (one subscription would
+  otherwise use the whole budget)
+- **Log:** every tool call and resource read is a row in `api_requests`: tool, a short arguments summary
+  (≤ 200 characters, e.g. `query="person running" k=5`), latency in ms, HTTP status, time. A stream poll is logged
+  only when it delivers alerts. Refused calls are logged too
+- **Not this week:** `get_incident_report` (next week, once Ahmad's reports exist)
 
