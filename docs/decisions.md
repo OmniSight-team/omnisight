@@ -2105,6 +2105,21 @@ OMNI-1105 and Cyrine's branch already uses D-73.
   citing an id not in the evidence, is **flagged** and shown as "not cited", never as fact. No second model checks
   the first
 - **Stored with the report:** the model and its revision, the GPU, the time taken, `Q_text`, `R`, the weights and `N`
+- **Amended 15 Dec (OMNI-1303), details the build had to settle; Algorithm 6's steps unchanged:**
+  - **The footage and the time are the alert's frame's**, not the alert camera's: a replay alert (D-70) is on the
+    replay camera but points at a frame of the stored clip, which is where the evidence is. An alert whose frame was
+    pruned (`segment_id` empty) cannot be placed in time and its report fails, saying so
+  - **The window (line 3) is filtered on `captured_at`**, the indexed absolute time every point carries (a camera
+    frame's own time, a video frame's upload time plus its offset), plus the frame's `footage` key and the pinned
+    model; `timestamp_s` gives the closeness in time and the bins, within the one footage
+  - **Ties in the re-rank:** closer in time first, then the earlier frame
+  - **Citation ids:** a camera frame's wall-clock time in the cameras' zone (Asia/Jerusalem, as `pfm`'s rules). Two
+    frames that format to the same id (a camera stores several frames in a second) get `-2`, `-3`, in time order,
+    so every id is unique in the report: `[C2456@14:47:29-2]`
+  - **The query of a rule alert** is its event type in lower case ("sustained motion in zone")
+  - **No frame with vectors in the window:** the report fails, saying so; nothing is written without evidence
+  - **Stored with the report** under `generation.evidence`: `Q_text`, `R`, `K1`, `K2`, the weights, `N`, the bin
+    size, the footage, how many each search found, whether the alert frame had a clip vector, the bins
 - **Privacy:** frames are sent only to our own deployment on Modal (above), over HTTPS, never to an outside model
   API; Modal runs the container as Google Cloud would have run the VM. The keys live in `.env`, never in the
   repository

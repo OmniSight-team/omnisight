@@ -201,3 +201,81 @@ minutes) and read back with its timeline and evidence. The tables, the API and t
 
 The tables, the API and the background loop work on the running stack; every report fails with a clear message
 until the evidence and the narrative stages exist (OMNI-1303, OMNI-1304).
+
+---
+
+## OMNI-1303 · Evidence: retrieve, re-rank, time bins, citations
+
+### Why this ticket exists
+
+Algorithm 6 lines 1-10: before the model writes anything, the report needs the frames it may cite, each with an
+id, in time order. FR-7's "every claim cited" depends on this list being right: only the alert's footage, only
+the incident window.
+
+### What was done
+
+2026-12-15.
+
+- `services/reporter/reporter/evidence.py` (new), D-74 line by line:
+  - **Line 1:** the alert, its frame and its setting from the database (`load_incident`); `Q_text` by D-74's
+    template ("Event coming: crime" on surveillance → "surveillance footage of a crime"; a rule alert's event type
+    in lower case)
+  - **Line 2:** both text vectors from `ai-workers`' `/encode/text` and `/encode/clip-text`, the routes search uses,
+    refused if they come from another model than the pinned one
+  - **Line 3:** the window as a Qdrant filter: the frame's `footage`, `captured_at` within ±30 s, the pinned model
+  - **Line 4:** the three searches, `K1 = K2 = 50`; `e_c*` is the alert frame's own clip vector (`retrieve` by its
+    segment id), its search skipped when it has none
+  - **Lines 5-7:** `score = 0.5·sim + 0.3·temporal + 0.2·spatial`, `sim` min-max scaled per list (an all-equal list
+    scales to 1), an item's best score kept, top 12
+  - **Lines 8-10:** 2 s bins, line 9 keeping every frame of the one footage, citation ids in time order
+- **Settled while building, written into D-74 (amended 15 Dec):** the footage and time are the alert's **frame's**
+  (a replay alert is on the replay camera but its frame is the stored clip's); the window is filtered on
+  `captured_at`; ties go to the closer, then earlier frame; the camera's clock is Asia/Jerusalem; a repeated id
+  gets `-2`, `-3`; no evidence or no frame → the report fails, saying so
+- `worker.py`: the evidence stage now returns `Gathered` (the frames, and how they were found); the worker stores
+  the second part with the report as `generation.evidence`. `Evidence` carries the bin, the frame path and the
+  score for OMNI-1304
+- `__main__.py`: the service runs the real evidence stage; the writing stage is still OMNI-1304's, so a report now
+  gathers its evidence and then fails with "the narrative is not built yet (OMNI-1304)"
+- Service wiring: `qdrant-client` and `httpx` in the reporter's dependencies; `QDRANT_HOST` and
+  `AI_WORKERS_BASE_URL` in its compose block, Qdrant in its `depends_on` (`ai-workers` not, as for `query`: it
+  takes minutes to load, and without it a report fails saying the text encoder is not reachable); settings for
+  the encoders' URL and the time zone
+
+### Verification performed
+
+- `services/reporter/tests/test_evidence.py` (10 tests, hand-made data as the ticket asks):
+  - the pure steps: the query from the alert and its setting; the scaling; the re-rank's arithmetic (an item
+    found twice keeps its best score; order 1.0, 0.7, 0.6, 0.44); the id formats (`V12@0:34.5`, `V12@1:02:03.4`,
+    `C3@13:00:00` in Jerusalem time); 2 s bins as floor(t / 2); three frames in one second → `-2`, `-3`
+  - the whole stage on an in-memory Qdrant and the test database: a camera with frames at -40, -25, -3, 0, +0.4,
+    +12, +29, +31 s → exactly the six inside the window; **never** the frames at -40 and +31, the other camera's
+    frame at the same moment (the most similar of all), or a frame of another model revision; bins in time order;
+    ids unique. A replay alert finds its evidence in the stored clip (10, 34.5, 50 s; not 64.6), with the replay
+    camera's setting in the query. No vectors in the window → a clear failure; a pruned alert frame → a clear failure
+- The worker's 6 tests, updated for `Gathered`: 16 passed in all
+- **On the running stack** (`postgres`, `qdrant`, `query`, `ai-workers`, `reporter`; the reporter's image rebuilt
+  for its new dependencies): `POST /reports/generate` on alert 14 → report 2 `queued` (202; report 1 had failed, so
+  a new one); it ended `failed` with "the narrative is not built yet (OMNI-1304)", i.e. the evidence stage passed.
+  The same stage run inside the container on alert 14 (camera 2456, a rule alert): `Q_text` "sustained motion in
+  zone"; the frame search found 50 (the limit), both clip searches 0 (the camera has 113 frame vectors and no clip
+  vectors, D-32); 12 kept frames from 7.9 s to 0.07 s before the alert, 5 bins, ids unique
+  (`C2456@14:47:29` to `C2456@14:47:29-5`), in 1.2 s
+- `ruff` clean on the reporter
+
+### Not verified
+
+- The clip searches on real data: the stack's one confirmed alert is on a camera without clip vectors. Stored videos
+  (3246, 3247) have both kinds, but their alerts are not confirmed, and confirming one is an operator's decision
+- A report reaching `done`: OMNI-1304
+
+### Found
+
+- **K-44:** on a real camera only the frame search finds anything (no clip vectors on this laptop)
+- **K-45:** the kept frames bunch up: all 12 in the 8 s before alert 14, 5 in one second, none after it. That is
+  Algorithm 6 with D-74's weights as written; whether to spread them is for OMNI-1304 / 1306, as a deviation first
+
+### Result
+
+The evidence of a report is gathered as Algorithm 6 lines 1-10 say, only from the alert's footage within 30 s,
+in time order with unique citation ids, on hand-made data and on the stack.

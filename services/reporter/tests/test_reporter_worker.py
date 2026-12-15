@@ -6,7 +6,7 @@ fakes here; the real ones come with OMNI-1303 (evidence) and OMNI-1304 (the narr
 
 import pytest
 from reporter.settings import settings
-from reporter.worker import Evidence, NotBuiltStages, Worker, Written
+from reporter.worker import Evidence, Gathered, NotBuiltStages, Worker, Written
 from sqlalchemy import create_engine, text
 
 engine = create_engine(settings.database_url)
@@ -65,7 +65,8 @@ class FakeStages:
         self.seen["gather"] = _report(job.report_id)["status"]
         if self.fail_in == "gather":
             raise RuntimeError("qdrant not reachable")
-        return [Evidence("C1@00:16:40", self.alert["segment"], self.alert["camera"], None, 1000.0, 1)]
+        return Gathered([Evidence("C1@00:16:40", self.alert["segment"], self.alert["camera"], None, 1000.0, 1)],
+                        {"q_text": "surveillance footage of a crime"})
 
     def write(self, engine, job, evidence):
         self.seen["write"] = _report(job.report_id)["status"]
@@ -73,7 +74,7 @@ class FakeStages:
             raise RuntimeError("vision-language model not reachable")
         return Written(narrative="Someone enters [C1@00:16:40].",
                        timeline=[{"t": 1000.0, "text": "Someone enters.", "citation_ids": ["C1@00:16:40"]}],
-                       model="fake", generation={"q_text": "surveillance footage of a crime"})
+                       model="fake", generation={"temperature": 0})
 
 
 def test_a_report_goes_through_every_status_to_done(alert):
@@ -88,7 +89,8 @@ def test_a_report_goes_through_every_status_to_done(alert):
     assert report["status"] == "done" and report["finished_at"] is not None and report["error"] is None
     assert report["narrative"] == "Someone enters [C1@00:16:40]." and report["model"] == "fake"
     assert report["timeline"] == [{"t": 1000.0, "text": "Someone enters.", "citation_ids": ["C1@00:16:40"]}]
-    assert report["generation"]["q_text"] == "surveillance footage of a crime"
+    assert report["generation"]["evidence"] == {"q_text": "surveillance footage of a crime"}
+    assert report["generation"]["temperature"] == 0
     assert report["generation"]["seconds"] >= 0
     assert _citations(report_id) == [("C1@00:16:40", alert["segment"], alert["camera"], 1000.0, 1)]
 

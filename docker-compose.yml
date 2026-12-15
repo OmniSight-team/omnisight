@@ -320,11 +320,17 @@ services:
       - .env
     environment:
       POSTGRES_HOST: postgres
+      # OMNI-1303: the evidence comes from both vector collections; the query's text vectors from ai-workers
+      # (not in depends_on, as for query: without it a report fails, saying the text encoder is not reachable).
+      QDRANT_HOST: qdrant
+      AI_WORKERS_BASE_URL: http://ai-workers:8000
     volumes:
       - ./services/common:/workspace/services/common
       - ./services/reporter:/workspace/services/reporter
     depends_on:
       postgres:
+        condition: service_healthy
+      qdrant:
         condition: service_healthy
 
 volumes:

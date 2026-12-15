@@ -82,11 +82,11 @@ run the search and forecasting models for the live cameras.
 
 ## OMNI-1303 · Evidence: retrieve, re-rank, time bins, citations · Tue 15 Dec
 
-- [ ] From the alert: a short query (the setting, "event coming", the camera), and the incident window
-- [ ] Retrieve from **both** collections (scene and action vectors), **scoped to the window** and the camera
-- [ ] **Re-rank** by similarity, **closeness in time** to the alert, and camera (similarity alone gives poor evidence)
-- [ ] Group into **time bins** (for example 5 s) and give every kept frame a **citation id**
-- [ ] Tested on hand-made data: frames outside the window never appear; bins are in time order; ids are unique
+- [x] From the alert: a short query (the setting, "event coming", the camera), and the incident window
+- [x] Retrieve from **both** collections (scene and action vectors), **scoped to the window** and the camera
+- [x] **Re-rank** by similarity, **closeness in time** to the alert, and camera (similarity alone gives poor evidence)
+- [x] Group into **time bins** (for example 5 s) and give every kept frame a **citation id**
+- [x] Tested on hand-made data: frames outside the window never appear; bins are in time order; ids are unique
 
 ## OMNI-1304 · The narrative, from the evidence only · Wed 16 Dec
 

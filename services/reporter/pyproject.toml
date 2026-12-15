@@ -5,9 +5,11 @@ requires-python = ">=3.11"
 # Slice 13 (incident reports). `modal_app.py` is deployed with `uv run --with modal modal deploy
 # services/reporter/modal_app.py` (OMNI-1301), so Modal is not a dependency of the service.
 dependencies = [
+    "httpx>=0.28.1",
     "omnisight-common",
     "psycopg[binary]>=3.3.5",
     "pydantic-settings>=2.15.0",
+    "qdrant-client>=1.19.1",
     "sqlalchemy>=2.0.52",
 ]
 

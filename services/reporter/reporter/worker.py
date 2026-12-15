@@ -39,7 +39,8 @@ class Job:
 
 @dataclass(frozen=True)
 class Evidence:
-    """One kept frame (Algorithm 6 line 10): what `report_citations` stores."""
+    """One kept frame (Algorithm 6 line 10). `report_citations` stores the first six; the rest are for the
+    writing stage (which frame to show the model, in which bin)."""
 
     cite_id: str
     segment_id: int | None
@@ -47,6 +48,19 @@ class Evidence:
     video_id: int | None
     timestamp_s: float
     rank: int
+    bin: int = 0
+    frame_path: str | None = None
+    thumb_path: str | None = None
+    score: float | None = None
+
+
+@dataclass
+class Gathered:
+    """What the evidence stage returns: the kept frames in time order, and how they were found (stored with the
+    report under `generation.evidence`, as D-74 asks: `Q_text`, `R`, the weights, `N`...)."""
+
+    evidence: list[Evidence]
+    info: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -68,7 +82,7 @@ class Stages(Protocol):
     """Each stage gets the engine, not an open connection: the writing stage waits on the model for a long
     time, and must not hold a transaction open meanwhile."""
 
-    def gather(self, engine: Engine, job: Job) -> list[Evidence]: ...
+    def gather(self, engine: Engine, job: Job) -> Gathered: ...
 
     def write(self, engine: Engine, job: Job, evidence: list[Evidence]) -> Written: ...
 
@@ -76,7 +90,7 @@ class Stages(Protocol):
 class NotBuiltStages:
     """The stages before OMNI-1303 and OMNI-1304 exist."""
 
-    def gather(self, engine: Engine, job: Job) -> list[Evidence]:
+    def gather(self, engine: Engine, job: Job) -> Gathered:
         raise StageNotBuilt("evidence retrieval is not built yet (OMNI-1303)")
 
     def write(self, engine: Engine, job: Job, evidence: list[Evidence]) -> Written:
@@ -132,11 +146,13 @@ class Worker:
             return None
         started = time.perf_counter()
         try:
-            evidence = self.stages.gather(self.engine, job)
+            gathered = self.stages.gather(self.engine, job)
+            evidence = gathered.evidence
             with self.engine.begin() as conn:
                 conn.execute(TO_WRITING, {"id": job.report_id})
             written = self.stages.write(self.engine, job, evidence)
-            generation = {**written.generation, "seconds": round(time.perf_counter() - started, 2)}
+            generation = {**written.generation, "evidence": gathered.info,
+                          "seconds": round(time.perf_counter() - started, 2)}
             with self.engine.begin() as conn:
                 for e in evidence:
                     conn.execute(CITE, {"report_id": job.report_id, "cite_id": e.cite_id, "segment_id": e.segment_id,
