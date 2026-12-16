@@ -324,9 +324,13 @@ services:
       # (not in depends_on, as for query: without it a report fails, saying the text encoder is not reachable).
       QDRANT_HOST: qdrant
       AI_WORKERS_BASE_URL: http://ai-workers:8000
+      # OMNI-1304: the narrative's model (D-74). VLM_URL, VLM_MODEL and VLM_API_KEY come from .env; set
+      # VLM_BACKEND=fake there to write reports with the fake until the Modal endpoint works.
     volumes:
       - ./services/common:/workspace/services/common
       - ./services/reporter:/workspace/services/reporter
+      # The evidence frames' images, sent to the model at 448 px (read only).
+      - frame_storage:/data/frames:ro
     depends_on:
       postgres:
         condition: service_healthy

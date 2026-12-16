@@ -42,10 +42,20 @@ class GenerateOut(BaseModel):
     status: ReportStatus
 
 
+class CheckedSentence(BaseModel):
+    """One sentence and its grounding check (OMNI-1304, D-74): `grounded` is false when it cites nothing or an id
+    that is not in the evidence; the page shows it as "not cited", never as fact."""
+
+    text: str
+    citation_ids: list[str]
+    grounded: bool
+
+
 class TimelineItem(BaseModel):
     t: float
     text: str
     citation_ids: list[str]
+    sentences: list[CheckedSentence] = []
 
 
 class CitationOut(BaseModel):
@@ -82,6 +92,9 @@ class ReportOut(ReportSummary):
     error: str | None
     model: str | None
     finalised_at: datetime | None
+    # How it was made (D-74): the evidence's query, window and weights, the model, its revision, the GPU, the
+    # times, the opening sentence's check and the grounding summary.
+    generation: dict | None
 
 
 Asker = aliased(User)
@@ -198,5 +211,5 @@ def get_report(
     return ReportOut(
         **_summary_fields(row), narrative=report.narrative, timeline=_timeline(report.timeline),
         citations=_citations(db, report.id), error=report.error, model=report.model,
-        finalised_at=report.finalised_at,
+        finalised_at=report.finalised_at, generation=report.generation,
     )

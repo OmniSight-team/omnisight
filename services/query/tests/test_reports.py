@@ -113,11 +113,13 @@ def _finish(report_id: int, footage: dict) -> None:
         report.narrative = "A person walks to the counter [C1@14:00:00] and leaves [C1@14:00:04]."
         report.timeline = [
             {"t": 1_000.0, "text": "A person walks to the counter.", "citation_ids": ["C1@14:00:00"]},
-            {"t": 1_004.0, "text": "The person leaves.", "citation_ids": ["C1@14:00:04"]},
+            {"t": 1_004.0, "text": "The person leaves. A car waits.", "citation_ids": ["C1@14:00:04"],
+             "sentences": [{"text": "The person leaves. [C1@14:00:04]", "citation_ids": ["C1@14:00:04"], "grounded": True},
+                           {"text": "A car waits.", "citation_ids": [], "grounded": False}]},
             {"t": "not a time", "text": 3},  # another shape: left out, not a 500
         ]
         report.model = "fake"
-        report.generation = {"seconds": 1.5}
+        report.generation = {"seconds": 1.5, "grounding": {"sentences": 3, "flagged": 1}}
         report.finished_at = datetime.now(UTC)
         s.add_all([
             ReportCitation(report_id=report_id, cite_id="C1@14:00:04", segment_id=footage["second"],
@@ -182,6 +184,10 @@ def test_a_done_report_has_its_timeline_and_citations_in_time_order(footage):
     assert body["camera_name"] == "omni1302 lobby"
     assert [item["citation_ids"] for item in body["timeline"]] == [["C1@14:00:00"], ["C1@14:00:04"]]
     assert [c["id"] for c in body["citations"]] == ["C1@14:00:00", "C1@14:00:04"]
+    # OMNI-1304: each sentence's grounding check, and how the report was made
+    assert body["timeline"][0]["sentences"] == []
+    assert [x["grounded"] for x in body["timeline"][1]["sentences"]] == [True, False]
+    assert body["generation"]["grounding"] == {"sentences": 3, "flagged": 1}
     first = body["citations"][0]
     assert (first["segment_id"], first["camera"], first["timestamp_s"], first["rank"]) == (
         footage["first"], "omni1302 lobby", 1_000.0, 2)

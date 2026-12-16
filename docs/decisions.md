@@ -2120,6 +2120,31 @@ OMNI-1105 and Cyrine's branch already uses D-73.
   - **No frame with vectors in the window:** the report fails, saying so; nothing is written without evidence
   - **Stored with the report** under `generation.evidence`: `Q_text`, `R`, `K1`, `K2`, the weights, `N`, the bin
     size, the footage, how many each search found, whether the alert frame had a clip vector, the bins
+- **Amended 16 Dec (OMNI-1304), details the writing stage had to settle; line 11 unchanged (one call):**
+  - **The ticket's "for each time bin" is met inside the one call:** the prompt groups the frames under "Bin 1",
+    "Bin 2"... (numbered in time order), and the template asks for one entry of one or two sentences per bin, each
+    sentence ending with the ids of the frames it describes. Each frame is preceded by `[cite_id]` and its time from
+    the alert (`t-5.1 s`); the alert's event and `Q_text` open the prompt
+  - **The answer is JSON** (`opening`, `timeline: [{bin, text}]`), held to that schema by vLLM's structured output
+    (`response_format: json_schema`), temperature 0, at most 1,024 tokens; an answer that is not that JSON fails
+    the report, saying so
+  - **Image size:** the long side is brought **down** to 448 px, never up: a live camera stores 320 × 240 frames,
+    sent as they are
+  - **A frame whose image is no longer stored** (retention) is left out of the prompt and listed with the report;
+    its citation stays. None left → the report fails
+  - **The grounding check's sentences:** a sentence ends at `.`, `!` or `?` outside brackets (an id such as
+    `V12@0:34.5` has a dot) and keeps the citation groups right after it ("A car stops. [C3@14:05:02]"); ids inside
+    one bracket may be separated by commas. The opening sentence is checked like the timeline's. A timeline entry
+    naming no bin of the prompt is kept (placed after the previous one) and checked; a bin the model skipped is
+    listed (`bins_undescribed`)
+  - **Stored:** the narrative (the opening line, then one line per entry); the timeline, each entry with its time
+    (its bin's first frame), its valid ids and its checked sentences (`grounded` true or false); under
+    `generation`: the backend, the model, its revision (`VLM_MODEL_REVISION`, kept equal to `modal_app.py`'s pin by
+    a test), the GPU, the model's own time and token counts, the frames and images sent, the opening's check and
+    the grounding summary (sentences, flagged, the flagged sentences)
+  - **The fake** (`VLM_BACKEND=fake`) writes one line per bin citing that bin's ids, opening with "Not written by a
+    vision-language model", `model = fake`, no image read: a report it writes says it was not generated, as the
+    ticket asks
 - **Privacy:** frames are sent only to our own deployment on Modal (above), over HTTPS, never to an outside model
   API; Modal runs the container as Google Cloud would have run the VM. The keys live in `.env`, never in the
   repository

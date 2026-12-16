@@ -231,3 +231,7 @@ All in Git Bash, in `phase-b`:
 Nothing needs stopping after work: 10 minutes after the last call it costs nothing. Before a demo, warm it 5
 minutes early (the cold start loads 16 GB). If the app is stopped or Modal cannot be reached, a report ends
 `failed` with "vision–language model not reachable"; nothing else in the system depends on it.
+
+Until the endpoint works, `VLM_BACKEND=fake` in `.env` (then `docker compose up -d reporter`) writes reports with
+fixed sentences that say no model wrote them, stored with `model = fake`: enough to build and show the pages,
+never a real report. Back to `VLM_BACKEND=openai` once the check passes.

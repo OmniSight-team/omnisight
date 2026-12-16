@@ -90,12 +90,12 @@ run the search and forecasting models for the live cameras.
 
 ## OMNI-1304 · The narrative, from the evidence only · Wed 16 Dec
 
-- [ ] For each time bin: its frames go to the vision–language model, which describes what is seen (one or two
+- [x] For each time bin: its frames go to the vision–language model, which describes what is seen (one or two
       sentences, cited with that bin's ids)
-- [ ] The bins' descriptions become a **chronological account** (a short opening line, then the timeline), each
+- [x] The bins' descriptions become a **chronological account** (a short opening line, then the timeline), each
       sentence keeping its citations
-- [ ] **Grounding check:** a sentence without a citation, or citing a frame outside the evidence, is flagged
-- [ ] The model, its version and the time taken are stored with the report
+- [x] **Grounding check:** a sentence without a citation, or citing a frame outside the evidence, is flagged
+- [x] The model, its version and the time taken are stored with the report
 
 ## OMNI-1305 · The pages · Thu 17 Dec
 

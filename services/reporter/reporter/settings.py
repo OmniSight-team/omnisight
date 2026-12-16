@@ -20,6 +20,20 @@ class Settings(CommonSettings):
     # A camera frame's citation id shows its wall-clock time in this zone (D-74), the cameras' zone (pfm's rules).
     report_timezone: str = "Asia/Jerusalem"
 
+    # OMNI-1304: the vision-language model that writes the narrative (D-74). `openai` is our vLLM server on Modal,
+    # reached at VLM_URL with VLM_API_KEY (the Modal proxy auth token), both in `.env`; `fake` writes fixed
+    # sentences that say so (tests, and the pages before Modal works). The revision and the GPU are what
+    # `modal_app.py` deploys, stored with each report; a test keeps the revision equal to the deployed pin.
+    vlm_backend: str = "openai"
+    vlm_url: str = ""
+    vlm_model: str = "Qwen/Qwen2.5-VL-7B-Instruct"
+    vlm_api_key: str = ""
+    vlm_model_revision: str = "cc594898137f460bfe9f0759e9844b3ce807cfb5"
+    vlm_gpu: str = "L4 (Modal)"
+    # A cold start loads about 16 GB of weights: wait long rather than fail a report that would have been written.
+    vlm_timeout_s: float = 1500.0
+    vlm_max_tokens: int = 1024
+
     @property
     def database_url(self) -> str:
         return (

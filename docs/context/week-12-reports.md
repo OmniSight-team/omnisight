@@ -279,3 +279,74 @@ the incident window.
 
 The evidence of a report is gathered as Algorithm 6 lines 1-10 say, only from the alert's footage within 30 s,
 in time order with unique citation ids, on hand-made data and on the stack.
+
+## OMNI-1304 · The narrative, from the evidence only
+
+### Why this ticket exists
+
+Algorithm 6 line 11: the model writes the account from the evidence frames, and FR-7's "every claim cited" is
+enforced: a sentence that does not cite the evidence must never read as fact.
+
+### What was done
+
+2026-12-16.
+
+- **Ticket vs D-74, said before building:** the ticket describes one model call per bin; D-74 follows B.6's one
+  call over all the evidence. Built as one call, with the frames grouped by bin in the prompt and one answer entry
+  per bin, which meets the ticket's "one or two sentences per bin, cited with that bin's ids". Per-bin calls stay
+  a deviation, used only if the one call proves too slow or too long
+- `services/reporter/reporter/narrative.py` (new):
+  - **The prompt:** D-74's instruction as the system message; the alert's event and `Q_text`; then "Bin 1 (t-1.8 s
+    to t-0.1 s):" and each frame as `[cite_id] t-1.8 s` followed by its image (the stored frame, long side brought
+    down to 448 px, JPEG)
+  - **The answer:** JSON (`opening`, `timeline: [{bin, text}]`) held to its schema by vLLM's structured output,
+    temperature 0
+  - **The grounding check:** sentences split outside brackets (ids like `V12@0:34.5` have dots), each keeping the
+    citation groups after it; `grounded` only with at least one id, all in the evidence. Flagged sentences are kept,
+    marked, and listed under `generation.grounding`
+  - **Two backends** (D-74): `openai` (our vLLM on Modal: `VLM_URL`, `VLM_API_KEY`, 25 min timeout for a cold
+    start) and `fake` (fixed sentences citing each bin's ids, opening "Not written by a vision-language model",
+    `model = fake`). Not configured / not reachable / an error status / not the dossier → the report fails with
+    that reason
+  - **Stored:** the narrative, the timeline (time, bin, valid ids, checked sentences), and under `generation` the
+    backend, model, revision, GPU, the model's time and tokens, frames and images sent, the grounding summary
+- `settings.py`: `VLM_BACKEND`, `VLM_URL`, `VLM_MODEL`, `VLM_API_KEY`, `VLM_MODEL_REVISION` (the pinned hash),
+  `VLM_GPU`, timeout, max tokens. `__main__.py` runs the real writing stage. Compose: the reporter mounts
+  `frame_storage` read-only (the images). `pillow` added to the reporter
+- `query`: the report's API now returns each timeline entry's `sentences` (with `grounded`) and the
+  `generation` record, for OMNI-1305's page to show "not cited"
+- D-74 amended (16 Dec) with the details above; `.env.example` and the operations guide gained `VLM_BACKEND`
+
+### Verification performed
+
+- `services/reporter/tests/test_narrative.py` (13 tests): sentence splitting with dotted ids and trailing citation
+  groups; uncited and unknown-id sentences flagged; a non-dossier answer refused; 1280 × 720 → 448 × 252 and a
+  320 × 240 frame not enlarged; bins numbered in time order, a missing image left out and listed; **the call
+  itself** (HTTP replaced by a stand-in): one request, Bearer key, the 25 min timeout, structured output, every
+  frame's id and time in order with 5 images, the account in time order with 2 of 5 sentences flagged; a skipped
+  bin recorded; connection refused / timeout / 503 / no URL → the report's reason; the whole worker loop with the
+  fake → `done`; the stored revision equals `modal_app.py`'s pin. Reporter tests: 29 passed. The report API's
+  tests: 9 passed (the done-report test now checks `sentences` and `generation`)
+  - Four tests failed at first because of their own data (frames put in the wrong 2 s bins, a camera id with no
+    row), and one showed the fake stored "5 images" though it reads none: the code now stores the images actually
+    sent (0 for the fake) and the frames separately
+- **On the running stack** (reporter image rebuilt): alert 14 → report 3, with `VLM_BACKEND=openai` and no
+  `VLM_URL`: `failed`, "the vision-language model is not configured (VLM_URL is empty in .env)", no narrative. Then
+  one pass with the fake inside the reporter container → report 4 `done` in 1.4 s: 12 frames in 5 bins, 6
+  sentences, 0 flagged, read back through `GET /reports/4` (5 timeline entries, 12 citations). The same evidence's
+  real prompt: all 12 images read from `/data/frames`, 320 × 240, 174 kB in all. The evidence differed from
+  OMNI-1303's run (now frames up to 14:47:30): camera 2456 is still live, so its window keeps filling
+- `ruff` clean on the reporter (the query router's B008 is the codebase's accepted FastAPI pattern)
+
+### Not verified
+
+- **Anything the real model writes:** the Modal endpoint is not set up yet (OMNI-1301). Whether Qwen follows the
+  template, cites properly, how many sentences get flagged, and how long a call takes are for OMNI-1301's check and
+  OMNI-1306
+- K-45 (the evidence bunching in time) is not touched: whether it hurts the account shows only with the real model
+
+### Result
+
+The writing stage is built as D-74 says: one call, one entry per bin, every sentence checked against the evidence
+and flagged if it is not cited, with the model, its revision, the GPU and the times stored. Proven with a stand-in
+and the fake; the real model's output waits on Modal.
