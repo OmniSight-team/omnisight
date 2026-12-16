@@ -48,12 +48,12 @@ Board: OmniSight Phase B · Assignee: Cyrine
 
 ## OMNI-1501 · Scoped keys: tables and API · Mon 14 Dec
 
-- [ ] Tables (one migration, from Sunday's `master` head): `api_keys(id, name, user_id, key_hash, scopes,
+- [x] Tables (one migration, from Sunday's `master` head): `api_keys(id, name, user_id, key_hash, scopes,
       created_at, last_used_at, revoked_at)` and `api_requests(id, key_id, tool, args_summary, latency_ms, status,
       at)`
-- [ ] `POST /integrations/keys {name, scopes}` → `{id, key, scopes}` (the key shown **once**);
+- [x] `POST /integrations/keys {name, scopes}` → `{id, key, scopes}` (the key shown **once**);
       `DELETE /integrations/keys/{id}` revokes **immediately**; `GET /integrations/keys`; `GET /integrations/log`
-- [ ] Admin only for creating and revoking; tests: a revoked key is refused on its very next call; a key can never
+- [x] Admin only for creating and revoking; tests: a revoked key is refused on its very next call; a key can never
       reach more than its user's role
 
 ## OMNI-1502 · The MCP server and its three tools · Tue 15 Dec

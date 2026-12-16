@@ -441,3 +441,41 @@ class Alert(Base):
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     assigned_to: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+# --- Slice 15 · Integrations (MCP), Cyrine (OMNI-1501, D-73) ---
+
+
+class ApiKey(Base):
+    """A scoped key an outside agent uses instead of a login (D-73). It acts as one user and never past that
+    user's role; only its SHA-256 is kept, the key itself is shown once. Revoked = `revoked_at` set, refused on
+    the very next call."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    # A deleted user takes their keys with them.
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    # A list of D-73's scopes: `search`, `analyze`, `alerts:read`, `alerts:stream`.
+    scopes: Mapped[list] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ApiRequest(Base):
+    """One call an agent made (D-73): the tool, a short summary of its arguments, how long it took and the HTTP
+    status. Refused calls too; `key_id` is NULL when no known key was given. Also what the rate limit counts."""
+
+    __tablename__ = "api_requests"
+    __table_args__ = (Index("ix_api_requests_key_id_at", "key_id", "at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key_id: Mapped[int | None] = mapped_column(ForeignKey("api_keys.id", ondelete="CASCADE"))
+    tool: Mapped[str] = mapped_column(String, nullable=False)
+    args_summary: Mapped[str | None] = mapped_column(String(200))
+    latency_ms: Mapped[float] = mapped_column(Float, nullable=False)
+    status: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)

@@ -57,3 +57,70 @@ the next five tickets build to one written contract.
 
 The contract is written (D-73) and the branch and database are ready for OMNI-1501. Search works on the 3 shared
 videos; the 9 VIRAT ones are still to come from Ahmad.
+
+---
+
+## OMNI-1501 · Scoped keys: tables and API
+
+### Why this ticket exists
+
+An outside agent must reach OmniSight without a login (FR-8), but only with what it was given (NFR-7). D-73 fixed
+how: a key that acts as one user, with scopes, stored only as a hash, revocable at once. This ticket builds the keys,
+the call log's table and the admin API, before the MCP server (OMNI-1502) has anything to check against.
+
+### What was done
+
+2026-12-14.
+
+- **Tables**, one migration `2638bc129ee8_api_keys_and_api_requests` with `down_revision` `d5f2b8c4a6e1` (the head of
+  `main` on Sunday, as the shared rules ask): `api_keys(id, name, user_id, key_hash, scopes, created_at,
+  last_used_at, revoked_at)` and `api_requests(id, key_id, tool, args_summary, latency_ms, status, at)`. Scopes are a
+  JSONB list, so `models.py` needed no new import (Ahmad also edits it). A deleted user takes their keys, a deleted
+  key its log rows; `key_id` is NULL for a call with no known key (logged from OMNI-1503). Indexes: `key_hash`
+  unique, `(key_id, at)` for the rate limit's count, `at` for the log
+- **`services/query/app/integrations.py`**, admin only:
+  - `POST /integrations/keys {name, scopes, user_id?}` → `{id, name, key, scopes, user_id}`, 201; the key
+    (`osk_` + `secrets.token_urlsafe(32)`, 47 characters) is in this answer only. `user_id` is D-73's optional
+    "an active user the admin names"; without it the key is the admin's
+  - `GET /integrations/keys`: every key, revoked ones too, newest first, with its user's email and role; never the
+    key or its hash
+  - `DELETE /integrations/keys/{id}`: sets `revoked_at`; a second revoke keeps the first time; 404 if unknown
+  - `GET /integrations/log?key_id=&limit=`: the calls, newest first, with the key's name
+- **The check every agent call will use** (OMNI-1503 puts it on the tools' routes): `agent_key` reads the key from
+  the database on every call (401 `invalid or revoked key` for none, unknown, revoked, or a disabled user) and
+  records `last_used_at`; `require_scope(scope)` adds 403 `key lacks scope …` and 403 `insufficient role` when the
+  user's **current** role may not use it. `SCOPE_ROLES` copies the role list of the dashboard's route for each scope
+  (today every role, for all four). At creation, a scope the user's role cannot use is refused (422)
+- **`GET /integrations/agent/whoami`** (added, not in the ticket): who a key acts as and its scopes, valid key, no
+  scope. It was needed to test "refused on its very next call" before the tools exist, and is what OMNI-1504's
+  connection test calls first
+- **`main.py`**: the router's import and include each on its own line, in alphabetical place (after `forecasting`),
+  away from where Ahmad's `reports` lines go
+
+### Verification performed
+
+- `services/query/tests/test_integrations_keys.py`, 36 tests, pass: the key shown once and only its SHA-256 stored;
+  the list without key or hash; bad requests 422; inactive or unknown user 422; admin only (operator and analyst 403,
+  no login 401, on all four routes); **a revoked key refused on its very next call**; a key acts as its user and
+  follows a role change; a disabled user's key refused; a key is never accepted on the dashboard's routes (401 on
+  `/integrations/keys`, `/admin/ping`, `/alerts`, `/auth/me`); wrong scope 403; **never past the user's role**: a
+  scope the role cannot use refused at creation, and taken away at call time when the role no longer allows it
+  (both shown by narrowing `SCOPE_ROLES` in the test, since today every role may use every scope); the log newest
+  first and filtered by key
+- `services/query/tests`, all **465 pass** (3 min 30 s)
+- The migration on the test database: `downgrade -1` to `d5f2b8c4a6e1`, `upgrade head` back to `2638bc129ee8`
+- **On the running stack** (migrated, query restarted), through nginx at `https://localhost/api`: created a key
+  (`search`, `alerts:read`) as the admin → `whoami` 200 → `DELETE` 200 → `whoami` 401 `invalid or revoked key`; the
+  list shows it used and revoked
+
+### Not verified
+
+- The whole repository's `uv run pytest`: on this laptop the environment has only the shared package, so
+  ingestion's, pfm's and ai_workers' tests fail to import `cv2` before running (25 collection errors). Not caused by
+  this ticket; their code is untouched
+- Rate limiting and writing to `api_requests`: OMNI-1503
+
+### Result
+
+Keys can be created, listed and revoked by an admin, are stored only as a hash, and are refused on their next call
+once revoked. A key cannot be given, or keep using, a scope its user's role does not allow.
