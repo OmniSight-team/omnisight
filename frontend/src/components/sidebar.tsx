@@ -10,12 +10,12 @@ import { openShortcuts } from "@/components/keyboard-shortcuts";
 // The screens that have a real page so far — everything else on the map is
 // a future slice. This is presentation-only (which links are clickable),
 // not a role/security decision, so it stays local to the sidebar.
-const BUILT_ROUTES = new Set(["/", "/live", "/search", "/alerts", "/cameras", "/videos", "/datasets"]);
+const BUILT_ROUTES = new Set(["/", "/live", "/search", "/alerts", "/reports", "/cameras", "/videos", "/datasets"]);
 
 // "Night shift" (frontend redesign): the screens an operator watches with, then the ones that set
 // the system up. Which routes a role sees still comes from `GET /nav`; only the grouping and the
 // plainer names are decided here.
-const WATCH = ["/", "/live", "/alerts", "/search", "/videos"];
+const WATCH = ["/", "/live", "/alerts", "/reports", "/search", "/videos"];
 // The unread badge (OMNI-909): asked this often, and at once after a review on the Alerts page.
 const UNREAD_MS = 2_000;
 const SET_UP = ["/cameras", "/datasets"];

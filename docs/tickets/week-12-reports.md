@@ -99,11 +99,11 @@ run the search and forecasting models for the live cameras.
 
 ## OMNI-1305 · The pages · Thu 17 Dec
 
-- [ ] **Generate report** on a confirmed alert (Alerts page), with a **progress state** while it runs
-- [ ] **Report page:** the chronological account; the **evidence gallery** (each frame with camera and time); which
+- [x] **Generate report** on a confirmed alert (Alerts page), with a **progress state** while it runs
+- [x] **Report page:** the chronological account; the **evidence gallery** (each frame with camera and time); which
       camera and over what window
-- [ ] **Reports list:** everything generated, searchable by date and camera, newest first
-- [ ] "Reports" in the sidebar and `/nav` for the reviewing roles (one entry, see the shared rules)
+- [x] **Reports list:** everything generated, searchable by date and camera, newest first
+- [x] "Reports" in the sidebar and `/nav` for the reviewing roles (one entry, see the shared rules)
 
 ## OMNI-1306 · TC-7 (first half) and the proof · Fri 18 Dec
 

@@ -1,0 +1,332 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { Fragment, useCallback, useEffect, useState } from "react";
+
+import {
+  ApiError,
+  type CheckedSentence,
+  type Report,
+  type ReportCitation,
+  type ReportStatus,
+  generateReport,
+  getReport,
+} from "@/lib/api-client";
+
+import { BUTTON, PAGE, PRIMARY, RUNNING, StatusPill, eventName, exact, footageName, moment } from "../shared";
+
+// One incident report (OMNI-1305, FR-7, D-74). While it runs: the step it is on, refreshed every 2 s. Once
+// done: the chronological account, each sentence with the evidence frames it cites, a sentence the grounding
+// check flagged shown as "not cited" (never as fact); the evidence gallery; the footage and the window; how it
+// was made. A report the fake backend wrote says so at the top. Once failed: why, and a way to try again.
+
+const REFRESH_MS = 2_000;
+
+const STEPS: { status: ReportStatus; label: string }[] = [
+  { status: "queued", label: "Waiting for the reporter" },
+  { status: "gathering_evidence", label: "Gathering the evidence" },
+  { status: "writing", label: "Writing the account" },
+];
+
+// A citation id as an anchor name: "C3@14:05:02-2" → "cite-C3-14-05-02-2".
+function anchor(id: string): string {
+  return `cite-${id.replace(/[^A-Za-z0-9-]/g, "-")}`;
+}
+
+function Progress({ report, now }: { report: Report; now: number }) {
+  const at = STEPS.findIndex((step) => step.status === report.status);
+  const seconds = Math.max(0, Math.round((now - new Date(report.created_at).getTime()) / 1000));
+  return (
+    <section aria-live="polite" className="space-y-4 rounded-lg border border-ns-line bg-ns-panel p-5">
+      <ol className="space-y-2.5">
+        {STEPS.map((step, i) => {
+          const state = i < at ? "done" : i === at ? "now" : "later";
+          return (
+            <li key={step.status} className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className={`h-2.5 w-2.5 rounded-full ${
+                  state === "done" ? "bg-ns-live" : state === "now" ? "animate-pulse bg-ns-attention" : "bg-ns-raised"
+                }`}
+              />
+              <span className={state === "later" ? "text-ns-muted" : state === "now" ? "font-medium" : "text-ns-soft"}>
+                {step.label}
+                {state === "now" && <span className="sr-only"> (in progress)</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="text-[13px] text-ns-muted">
+        {seconds} s so far. The model starts when it is first called, which can take a few minutes; later reports
+        are faster. You can leave this page: the report keeps going and appears in the list.
+      </p>
+    </section>
+  );
+}
+
+// A sentence's text with each [id, id] group turned into links to the evidence below.
+function SentenceText({ sentence, known }: { sentence: CheckedSentence; known: Set<string> }) {
+  const parts = sentence.text.split(/(\[[^\]]*\])/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const group = part.match(/^\[([^\]]*)\]$/);
+        if (!group) return <Fragment key={i}>{part}</Fragment>;
+        const ids = group[1]
+          .split(/[,;]/)
+          .map((id) => id.trim())
+          .filter(Boolean);
+        return (
+          <span key={i} className="inline-flex flex-wrap gap-1 align-baseline">
+            {ids.map((id) =>
+              known.has(id) ? (
+                <a
+                  key={id}
+                  href={`#${anchor(id)}`}
+                  title="See this frame in the evidence"
+                  className="rounded bg-ns-raised px-1.5 text-[12px] text-ns-accent no-underline outline-none hover:text-ns-accent-hover focus-visible:ring-2 focus-visible:ring-ns-accent"
+                >
+                  {id}
+                </a>
+              ) : (
+                <span key={id} title="Not a frame of this report's evidence" className="rounded bg-ns-fault/15 px-1.5 text-[12px] text-ns-fault">
+                  {id}
+                </span>
+              ),
+            )}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+function Sentences({ sentences, known }: { sentences: CheckedSentence[]; known: Set<string> }) {
+  return (
+    <>
+      {sentences.map((sentence, i) =>
+        sentence.grounded ? (
+          <span key={i}>
+            <SentenceText sentence={sentence} known={known} />{" "}
+          </span>
+        ) : (
+          <span key={i} className="text-ns-muted italic" title="The grounding check flagged this sentence: it cites no frame of the evidence">
+            <span className="mr-1 rounded border border-ns-attention/60 px-1 text-[11px] font-medium text-ns-attention not-italic">
+              not cited
+            </span>
+            <SentenceText sentence={sentence} known={known} />{" "}
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
+function Evidence({ citation, onVideo }: { citation: ReportCitation; onVideo: boolean }) {
+  const picture = citation.thumb_url ? (
+    // A thumbnail nginx serves straight off the volume (OMNI-307).
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={citation.thumb_url} alt={`Evidence frame ${citation.id}`} className="block aspect-video w-full object-cover" />
+  ) : (
+    <span className="flex aspect-video w-full items-center justify-center text-xs text-ns-muted">No picture</span>
+  );
+  const where = citation.video ?? citation.camera ?? (onVideo ? `Video ${citation.video_id}` : `Camera ${citation.camera_id}`);
+  return (
+    <li id={anchor(citation.id)} className="scroll-mt-6 overflow-hidden rounded-md border border-ns-line bg-ns-panel target:ring-2 target:ring-ns-accent">
+      {citation.video_id !== null ? (
+        <Link href={`/videos/${citation.video_id}?t=${citation.timestamp_s}`} title="Open the video at this moment" className="block bg-black">
+          {picture}
+        </Link>
+      ) : (
+        <span className="block bg-black">{picture}</span>
+      )}
+      <div className="space-y-0.5 px-2.5 py-2 text-[13px]">
+        <p className="font-medium text-ns-accent">{citation.id}</p>
+        <p className="text-ns-muted">
+          {where} · {moment(citation.timestamp_s, onVideo)}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+function Done({ report }: { report: Report }) {
+  const onVideo = report.video_id !== null;
+  const known = new Set(report.citations.map((c) => c.id));
+  const g = report.generation ?? {};
+  const ev = g.evidence ?? {};
+  const opening = g.opening ?? [];
+  const grounding = g.grounding;
+  const fake = report.model === "fake" || g.backend === "fake";
+  const window =
+    ev.alert_timestamp_s !== undefined && ev.R_s !== undefined
+      ? `${moment(ev.alert_timestamp_s - ev.R_s, onVideo)} to ${moment(ev.alert_timestamp_s + ev.R_s, onVideo)}, ${ev.R_s} s either side of the alert at ${moment(ev.alert_timestamp_s, onVideo)}`
+      : null;
+
+  return (
+    <div className="space-y-6">
+      {fake && (
+        <p role="note" className="rounded-lg border border-ns-attention/50 bg-ns-attention/10 px-4 py-3 text-sm text-ns-attention">
+          Not written by a vision–language model: this report was made with the test backend, which describes no frame.
+          The evidence below is real.
+        </p>
+      )}
+
+      <dl className="grid gap-x-8 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+        <dt className="text-ns-muted">{onVideo ? "Video" : "Camera"}</dt>
+        <dd>{footageName(report)}</dd>
+        {window && (
+          <>
+            <dt className="text-ns-muted">Window</dt>
+            <dd>{window}</dd>
+          </>
+        )}
+        {grounding && (
+          <>
+            <dt className="text-ns-muted">Grounding</dt>
+            <dd className={grounding.flagged > 0 ? "text-ns-attention" : undefined}>
+              {grounding.flagged === 0
+                ? `Every sentence (${grounding.sentences}) cites the evidence`
+                : `${grounding.flagged} of ${grounding.sentences} sentences cite no evidence and are marked "not cited"`}
+            </dd>
+          </>
+        )}
+      </dl>
+
+      <section aria-labelledby="account" className="space-y-3">
+        <h2 id="account" className="text-lg font-semibold">
+          What happened
+        </h2>
+        {opening.length > 0 ? (
+          <p className="text-ns-soft">
+            <Sentences sentences={opening} known={known} />
+          </p>
+        ) : (
+          report.narrative && <p className="text-ns-soft">{report.narrative.split("\n")[0]}</p>
+        )}
+        <ol className="space-y-2 border-l border-ns-line pl-4">
+          {report.timeline.map((item, i) => (
+            <li key={i} className="relative">
+              <span aria-hidden="true" className="absolute top-2 -left-[21px] h-2 w-2 rounded-full bg-ns-accent" />
+              <span className="mr-2 text-sm text-ns-muted">{moment(item.t, onVideo)}</span>
+              {item.sentences.length > 0 ? <Sentences sentences={item.sentences} known={known} /> : item.text}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section aria-labelledby="evidence" className="space-y-3">
+        <h2 id="evidence" className="text-lg font-semibold">
+          Evidence <span className="text-sm font-normal text-ns-muted">({report.citations.length} frames, in time order)</span>
+        </h2>
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+          {report.citations.map((citation) => (
+            <Evidence key={citation.id} citation={citation} onVideo={onVideo} />
+          ))}
+        </ul>
+      </section>
+
+      <p className="text-[13px] text-ns-muted">
+        Written by {fake ? "the test backend" : (report.model ?? "an unknown model")}
+        {g.revision && ` (revision ${g.revision.slice(0, 8)})`}
+        {g.gpu && ` on ${g.gpu}`}
+        {g.model_seconds !== undefined && `; the model took ${g.model_seconds} s`}
+        {g.seconds !== undefined && `, ${g.seconds} s in all`}
+        {ev.q_text && `. Evidence searched for "${ev.q_text}"`}.
+      </p>
+    </div>
+  );
+}
+
+export default function ReportPage() {
+  const params = useParams<{ id: string }>();
+  const reportId = Number(params.id);
+  const router = useRouter();
+  const [report, setReport] = useState<Report | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  const load = useCallback(() => {
+    getReport(reportId)
+      .then((r) => {
+        setReport(r);
+        setNow(Date.now());
+        setError(null);
+      })
+      .catch((err) =>
+        setError(err instanceof ApiError && err.status === 404 ? "There is no such report." : "Could not load the report."),
+      );
+  }, [reportId]);
+
+  const running = report !== null && RUNNING.includes(report.status);
+  useEffect(() => {
+    load();
+  }, [load]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(load, REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [load, running]);
+
+  async function retry() {
+    if (!report) return;
+    setRetrying(true);
+    try {
+      const { report_id } = await generateReport(report.alert_id);
+      router.push(`/reports/${report_id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "The report could not be started again.");
+      setRetrying(false);
+    }
+  }
+
+  return (
+    <main className={PAGE}>
+      <Link href="/reports" className="text-sm text-ns-accent no-underline hover:text-ns-accent-hover hover:underline">
+        ← All reports
+      </Link>
+
+      {report && (
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl leading-tight font-semibold">
+              {eventName(report.event_type)} · {footageName(report)}
+            </h1>
+            <StatusPill status={report.status} />
+          </div>
+          <p className="mt-1 text-ns-muted">
+            Incident report #{report.id} on alert #{report.alert_id}, asked for{" "}
+            {report.generated_by_email ? `by ${report.generated_by_email} ` : ""}on {exact.format(new Date(report.created_at))}
+          </p>
+        </div>
+      )}
+
+      {error && <p className="text-sm text-ns-fault">{error}</p>}
+      {report === null && !error && <p className="text-ns-muted">Loading the report…</p>}
+
+      {report && running && <Progress report={report} now={now} />}
+
+      {report?.status === "failed" && (
+        <section role="alert" className="space-y-3 rounded-lg border border-ns-fault/50 bg-ns-fault/10 p-5">
+          <p className="font-medium text-ns-fault">The report could not be written.</p>
+          <p className="text-sm text-ns-soft">{report.error}</p>
+          <p className="text-[13px] text-ns-muted">Nothing was written without the evidence and the model, so no account is shown.</p>
+          <button type="button" disabled={retrying} onClick={() => void retry()} className={PRIMARY}>
+            Try again
+          </button>
+        </section>
+      )}
+
+      {report?.status === "done" && <Done report={report} />}
+
+      {report?.status === "done" && (
+        <Link href="/alerts" className={BUTTON}>
+          Back to alerts
+        </Link>
+      )}
+    </main>
+  );
+}

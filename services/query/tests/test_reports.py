@@ -264,3 +264,10 @@ def test_the_database_keeps_a_report_consistent(footage):
                                  timestamp_s=1.0, rank=1))
         with pytest.raises(IntegrityError):
             s.commit()
+
+
+def test_the_reports_page_is_in_the_nav_of_the_roles_that_can_use_it():
+    """OMNI-1305: one nav entry, for the roles the reports API serves (operators and analysts)."""
+    for role, shown in [(Role.OPERATOR, True), (Role.ANALYST, True), (Role.ADMIN, False)]:
+        paths = [route["path"] for route in client.get("/nav", headers=_headers(role)).json()]
+        assert ("/reports" in paths) is shown, role

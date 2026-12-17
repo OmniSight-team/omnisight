@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -17,6 +18,7 @@ import {
   announceAlertsChanged,
   assignAlert,
   fetchFrameImage,
+  generateReport,
   getUnreadAlerts,
   listAlerts,
   listAssignees,
@@ -248,6 +250,7 @@ function AlertCard({
   onReview,
   onAssign,
   onOpenFrame,
+  onGenerate,
 }: {
   alert: Alert;
   now: number;
@@ -257,6 +260,7 @@ function AlertCard({
   onReview: (alert: Alert, outcome: "confirm" | "dismiss") => void;
   onAssign: (alert: Alert, userId: number) => void;
   onOpenFrame: (alert: Alert) => void;
+  onGenerate: (alert: Alert) => void;
 }) {
   const open = alert.status === "new";
   const severity = SEVERITY[alert.severity];
@@ -329,6 +333,12 @@ function AlertCard({
                 </button>
               </>
             )}
+            {/* OMNI-1305: a confirmed alert gets an incident report (FR-7); asking again opens the same one. */}
+            {alert.status === "confirmed" && canReview && (
+              <button type="button" disabled={busy} onClick={() => onGenerate(alert)} className={CONFIRM}>
+                Generate report
+              </button>
+            )}
             {openFootage}
           </div>
           {open && canReview && assignees.length > 0 && (
@@ -355,6 +365,7 @@ function AlertCard({
 
 export default function AlertsPage() {
   const { user } = useAuth();
+  const router = useRouter();
   const canReview = user !== null && REVIEWERS.has(user.role);
   const visible = useDocumentVisible();
 
@@ -429,6 +440,18 @@ export default function AlertsPage() {
       setActionError(message(err, "That did not go through."));
       load();
     } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function generate(alert: Alert) {
+    setBusyId(alert.id);
+    setActionError(null);
+    try {
+      const { report_id } = await generateReport(alert.id);
+      router.push(`/reports/${report_id}`);
+    } catch (err) {
+      setActionError(message(err, "The report could not be started."));
       setBusyId(null);
     }
   }
@@ -582,6 +605,7 @@ export default function AlertsPage() {
                 onReview={(a, outcome) => void act(a, () => reviewAlert(a.id, outcome))}
                 onAssign={(a, userId) => void act(a, () => assignAlert(a.id, userId))}
                 onOpenFrame={openFrame}
+                onGenerate={(a) => void generate(a)}
               />
             ))}
           </ul>

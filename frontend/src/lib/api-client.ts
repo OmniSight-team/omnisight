@@ -805,3 +805,98 @@ export const ALERTS_CHANGED = "omnisight:alerts-changed";
 export function announceAlertsChanged(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(ALERTS_CHANGED));
 }
+
+// --- Slice 13 · incident reports (OMNI-1305, D-74) ---
+
+export type ReportStatus = "queued" | "gathering_evidence" | "writing" | "done" | "failed";
+
+export interface ReportSummary {
+  id: number;
+  alert_id: number;
+  status: ReportStatus;
+  event_type: string;
+  camera_id: number | null;
+  camera_name: string | null;
+  video_id: number | null;
+  video_name: string | null;
+  generated_by_email: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+// One sentence and its grounding check: `grounded` is false when it cites nothing or a frame outside the evidence.
+export interface CheckedSentence {
+  text: string;
+  citation_ids: string[];
+  grounded: boolean;
+}
+
+export interface TimelineItem {
+  // Its bin's first frame: seconds into the video, or a live frame's Unix time.
+  t: number;
+  text: string;
+  citation_ids: string[];
+  sentences: CheckedSentence[];
+}
+
+export interface ReportCitation {
+  // The id the narrative cites, e.g. "C3@14:05:02" or "V12@0:34.5".
+  id: string;
+  segment_id: number | null;
+  camera_id: number | null;
+  camera: string | null;
+  video_id: number | null;
+  video: string | null;
+  timestamp_s: number;
+  rank: number;
+  thumb_url: string | null;
+}
+
+// How the report was made (D-74), as the reporter stored it; every field may be missing on an older report.
+export interface ReportGeneration {
+  backend?: string;
+  model?: string;
+  revision?: string | null;
+  gpu?: string | null;
+  model_seconds?: number;
+  seconds?: number;
+  opening?: CheckedSentence[];
+  grounding?: { sentences: number; flagged: number; flagged_sentences: string[]; bins_undescribed?: number[] };
+  evidence?: { q_text?: string; R_s?: number; footage?: string; alert_timestamp_s?: number; N?: number; bin_s?: number };
+}
+
+export interface Report extends ReportSummary {
+  narrative: string | null;
+  timeline: TimelineItem[];
+  citations: ReportCitation[];
+  error: string | null;
+  model: string | null;
+  finalised_at: string | null;
+  generation: ReportGeneration | null;
+}
+
+export interface ReportFilters {
+  from?: string;
+  to?: string;
+  camera_id?: number;
+  status?: ReportStatus;
+  limit?: number;
+}
+
+// 202 with a new report, or the one already running or done for this alert.
+export async function generateReport(alertId: number): Promise<{ report_id: number; status: ReportStatus }> {
+  return request("/reports/generate", { method: "POST", body: JSON.stringify({ alert_id: alertId }) });
+}
+
+export async function getReport(id: number): Promise<Report> {
+  return request<Report>(`/reports/${id}`);
+}
+
+// Newest first.
+export async function listReports(filters: ReportFilters = {}): Promise<ReportSummary[]> {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") query.set(name, String(value));
+  }
+  return request<ReportSummary[]>(`/reports?${query}`);
+}

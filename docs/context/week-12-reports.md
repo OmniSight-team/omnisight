@@ -350,3 +350,67 @@ enforced: a sentence that does not cite the evidence must never read as fact.
 The writing stage is built as D-74 says: one call, one entry per bin, every sentence checked against the evidence
 and flagged if it is not cited, with the model, its revision, the GPU and the times stored. Proven with a stand-in
 and the fake; the real model's output waits on Modal.
+
+## OMNI-1305 · The pages: Generate, Report, Reports list
+
+### Why this ticket exists
+
+FR-7 is something an operator does: confirm an alert, ask for its report, read the account with its evidence, and
+find it again later. The grounding rule also has to be visible: a sentence the check flagged must read as "not
+cited", never as fact.
+
+### What was done
+
+2026-12-17.
+
+- **Alerts page** (`alerts/page.tsx`, shared): a confirmed alert gets **Generate report** (operators and analysts).
+  It calls `POST /reports/generate` and opens the report; asking again opens the same report (the API's rule)
+- **Report page** (`reports/[id]/page.tsx`, new):
+  - While it runs: the three steps (waiting, gathering the evidence, writing the account) with the current one
+    lit, the seconds so far, and a note that the model's first start can take minutes; refreshed every 2 s
+  - When done: event, footage, window (±30 s around the alert, from `generation.evidence`), the grounding summary;
+    the opening sentence and the timeline, each citation a link to its frame in the gallery; a flagged sentence
+    in muted italics with a **not cited** tag; an id outside the evidence in red; the evidence gallery in time
+    order (thumbnail, id, camera or video, time; a video frame opens the player there); how it was made (model,
+    revision, GPU, times, the evidence query). A report written by the fake says so in a banner at the top
+  - When failed: the reason, "nothing was written", and **Try again** (a new report on the same alert)
+- **Reports list** (`reports/page.tsx`, new): newest first; filters for camera, from/to day (sent as the start and
+  end of the day in the browser's zone) and status; refreshed every 3 s while one is still running
+- `reports/shared.tsx`: the wording (event, footage, status), the times and the controls both pages use
+- **Shared files, one entry each, as the shared rules say:**
+  - `nav.py`: the existing `/reports` entry was set for analysts and admins, but the reports API (OMNI-1302)
+    serves operators and analysts and refuses admins. Set to **operators and analysts**, so no one sees a page
+    that refuses them
+  - `sidebar.tsx`: `/reports` is a built page, under "Watch" after Alerts
+  - `api-client.ts`: a "Slice 13" block at the end (types, `generateReport`, `getReport`, `listReports`)
+
+### Verification performed
+
+- `tsc --noEmit` clean; ESLint: no finding in the new code (4 older warnings in `api-client.ts`)
+- `test_reports.py` gained a nav test (operator and analyst see `/reports`, admin does not): with the auth tests,
+  39 passed
+- **In the browser on the running stack** (`https://localhost`, Ahmad signed in as the operator):
+  - Sidebar shows "Incident reports"; Alerts → Confirmed → alert 14 shows **Generate report**; clicking it opened
+    report 4 (the fake's, done the day before): the banner, the window 14:47:00 to 14:48:00, "Every sentence (6)
+    cites the evidence", the timeline with its citation links, the 12-frame gallery, the "how it was made" line
+  - The list: 4 reports newest first with their status; From and To set to 16 Dec → the two of that day
+  - The running state: with the reporter stopped, a queued report (report 5, on alert 14, put in the stack's
+    database for this check) showed "Waiting for the reporter"; once the reporter was started again, the page
+    turned to **Failed** by itself: "the text encoder is not reachable (ConnectError)", because `ai-workers` was
+    not started that day. A real failure, shown as it should be
+  - No console errors
+
+### Not verified
+
+- **A "not cited" sentence on screen:** the fake's sentences all cite their ids, so the stack has no flagged
+  sentence to show. The data it uses is checked (API test with a flagged sentence); its look waits for the real
+  model's reports, or OMNI-1306
+- The steps "gathering" and "writing" seen live: the stack's report failed at the first step. Their look is the
+  same component as "waiting"
+- Admin's view: by the API test only
+
+### Result
+
+An operator can ask for a report on a confirmed alert, watch it run, read the account with every citation linked
+to its frame, and find it again in the list by day and camera. Report 5 stays in the stack's database as the
+record of the running-state check.
