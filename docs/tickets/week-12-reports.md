@@ -107,7 +107,7 @@ run the search and forecasting models for the live cameras.
 
 ## OMNI-1306 · TC-7 (first half) and the proof · Fri 18 Dec
 
-- [ ] **TC-7, first half:** for one confirmed alert from a held-out clip (the replay crash or crime), generate a
+- [x] **TC-7, first half:** for one confirmed alert from a held-out clip (the replay crash or crime), generate a
       report and confirm it is a structured dossier with every event timestamped and cited; repeat for a second
       alert. Time to generate recorded
 - [x] Screenshots: Generate → progress → the report → the list

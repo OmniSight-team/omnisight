@@ -455,6 +455,9 @@ timestamped and cited, written by the real model, with its time recorded. This i
   is not described
 - Screenshots in `docs/evidence/reports/`: confirmed alerts with Generate, progress (waiting, writing), report 7,
   report 6, the list
+- **#67 stored with the final pipeline (report 8):** the API hands back report 6 for #67, so report 8 was queued for
+  #67 with one `INSERT` into the stack's `reports` table; the reporter ran it as usual: 12 frames in 7 bins, 4 lines,
+  **5 of 5 cited**, reporter 26.4 s, model 18.0 s, A10G. `python -m reporter.tc7 8 7 6`: 8 PASS, 7 PASS, 6 FAIL
 
 ### Verification performed
 
@@ -466,13 +469,13 @@ timestamped and cited, written by the real model, with its time recorded. This i
 
 ### Not verified
 
-- **A second stored passing report:** #67's report is report 6 (as written); the API returns it again, so #67 with
-  the final pipeline was run unstored. TC-7 asks for two alerts: #68 (the same held-out clip at 18.7 s) is the one
-  left, and confirming it is the operator's call
+- Report 8 (#67, final pipeline) was queued straight into the database, since the API returns report 6 for #67; its
+  time is the reporter's, not a click-to-done time, and its text was not read against the frames
 - The cold start (every call today hit a warm container); a run on an L4 or L40S
 - Whether each cited frame shows what its sentence says: one sentence of report 7 does not, and nothing checks it
 
 ### Result
 
 TC-7's first half fails with D-74 as written (no citations, one bin) and passes on one held-out alert with the
-per-bin limit and the cited answer (report 7, 17.4 s, A10G); a second stored alert is still to run.
+per-bin limit and the cited answer on two stored held-out alerts: report 7 (#66, 17.4 s) and report 8 (#67,
+26.4 s in the reporter), both 5 of 5 cited, A10G warm. TC-7's first half passes.

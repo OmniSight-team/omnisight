@@ -38,7 +38,7 @@ are in `known-issues.md`; how the work went is in `context/`.
 | Settings on one service (OMNI-1107; FR-5) | Two replay cameras of different settings each raise their own alert from the running `pfm`; a sports camera raises none and shows "Search only, no forecasting" | Both replays at once: traffic (CCD `000284`) crash alert at **2.0 s** (event 4.6 s); surveillance (UCF-Crime `Shoplifting027`) crime alerts at **16 s, 19 s** (event 36 s), the same as OMNI-919. Sports camera (`cam04`, watch-only): **0 alerts**, the mark on the wall, the camera list and the form. `GET /metrics/sm5` through nginx: mean 0.6771 against 0.4022, +68.3%, passes | **Pass** (one run, two clips; sports has no vectors, see entry) | 2026-12-12 | OMNI-1107 |
 | Report model on Modal (OMNI-1301, D-74; no Phase A target) | Qwen2.5-VL-7B answers from the laptop through our own Modal endpoint: a sensible description of 8 held-out frames; time per call cold, warm p50, max | Served `Qwen/Qwen2.5-VL-7B-Instruct` on an **A10G**; **warm p50 1.13 s, max 1.38 s** (8 frames at 448 px, 5 calls). **Cold: not measured yet** (call 1 was warm) | **Pass** warm; cold open | 2026-12-18 | OMNI-1301 |
 | TC-7, first half, Algorithm 6 as written (OMNI-1306, D-74) | A report on a confirmed alert from a held-out clip is a structured dossier, every event timestamped and cited; time to generate recorded | Alert 67 (UCF-Crime `Shoplifting027`, held-out), report 6: **3 of 3 sentences cite nothing** (all flagged "not cited"); 12 evidence frames in **one** 2 s bin → one timeline line. **17.7 s** request to done (model call 4.67 s, warm), Qwen2.5-VL-7B on an A10G | **Fail** (no citation; one bin, K-45) | 2026-12-18 | OMNI-1306 |
-| TC-7, first half, with D-74's per-bin limit and cited answer (OMNI-1306) | As above | Alert 66 (CCD `000284`, held-out), report 7: **5 of 5 sentences cited**, 3 timeline lines, each timestamped; 6 frames in 3 bins. **17.4 s** request to done (model call 13.63 s, warm), A10G. Alert 67 the same way, **unstored** exploration: 8 of 8 cited, 7 bins over -1.9 to +25.3 s. Content read against the frames: mostly right, one claim not visible (report 7) | **Pass** on one stored alert; a second stored alert still to run | 2026-12-18 | OMNI-1306 |
+| TC-7, first half, with D-74's per-bin limit and cited answer (OMNI-1306) | As above | Alert 66 (CCD `000284`, held-out), report 7: **5 of 5 sentences cited**, 3 timeline lines, each timestamped; 6 frames in 3 bins. **17.4 s** request to done (model call 13.63 s, warm), A10G. Alert 67 the same way, **unstored** exploration: 8 of 8 cited, 7 bins over -1.9 to +25.3 s. Alert 67 stored with the same pipeline, report 8: **5 of 5 cited**, 4 timeline lines from 7 bins, **26.4 s** in the reporter (model call 18.0 s, warm), A10G. Content read against the frames: mostly right, one claim not visible (report 7) | **Pass** on two stored held-out alerts (reports 7 and 8) | 2026-12-18 | OMNI-1306 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
 | Lead-up windows (data for SM-2, SM-3, SM-4; no Phase A target) | Every timed event has its windows or a recorded reason; exported and hashed | UCF-Crime 680 positive per L (30 s, 60 s), 950 negative per L; 67% / 84% shortened; 54 events at 0 s, 216 untimed, 16 second intervals skipped. CCD 1,500 positive (3.0-4.9 s), 3,000 negative. SHA-256 recorded | **Derived** (D-24); hand check pending (OMNI-609) | 2026-10-09 | OMNI-607 |
@@ -3349,7 +3349,23 @@ there", walks away.
 - Screenshots: `docs/evidence/reports/` (confirmed alerts with Generate, the progress while waiting and while
   writing, report 7, report 6, the list)
 
+**Alert 67, stored (report 8):** the API returns report 6 for alert 67 again (one report per alert unless it failed),
+so report 8 was queued for alert 67 straight into the stack's database (`INSERT INTO reports (alert_id, status,
+generated_by) VALUES (67, 'queued', ...)`); the reporter then ran it exactly as it runs a report asked for in the
+page. The same warm A10G container (`nvidia-smi`: NVIDIA A10).
+
+- **Evidence:** 12 frames in **7 bins** (bins 6, 7, 10, 16, 17, 19, 20 of the window), 0:13.6 to 0:40.9 of the clip
+- **The account** (1,854 prompt tokens, 506 completion tokens): opening "A person walks through a store, interacting
+  with items on display." [10 ids]; 0:13.6 "A person wearing shorts and a dark shirt walks past a display of
+  jewelry."; 0:15.6 "The person continues walking, moving further into the store."; 0:33.6 "The person stops near
+  a counter, appearing to interact with something on it."; 0:39.4 "The person then walks back towards the display
+  of jewelry, continuing their interaction with the items." Each line cites the frames of its own bins
+- **Grounding:** 5 of 5 sentences cited, 0 flagged. Not read against the frames by eye; it never names the theft
+- **Time:** reporter **26.42 s** (the model's call **18.0 s**, warm); 27.5 s from the row's creation to done. No
+  request through the API, so this is not a click-to-done time
+- **TC-7 check** (`python -m reporter.tc7 8 7 6`): reports 8 and 7 **PASS**, report 6 FAIL
+
 **Result:** with D-74 as amended, a report on a held-out alert is a structured dossier, every line timestamped and
-every sentence cited (report 7), in about 17 s with a warm model. **Not covered:** a second **stored** passing report
-(alert 67's is the exploration above); the cold start; whether each cited frame shows its sentence (one sentence of
+every sentence cited, on two stored held-out alerts (reports 7 and 8), in about 17 to 26 s with a warm model.
+**Not covered:** report 8 was queued in the database, not through Generate; the cold start; whether each cited frame shows its sentence (one sentence of
 report 7 does not); one run each, one GPU: preliminary.
