@@ -2145,6 +2145,35 @@ OMNI-1105 and Cyrine's branch already uses D-73.
   - **The fake** (`VLM_BACKEND=fake`) writes one line per bin citing that bin's ids, opening with "Not written by a
     vision-language model", `model = fake`, no image read: a report it writes says it was not generated, as the
     ticket asks
+- **Amended 18 Dec (OMNI-1301), found at the first deploy (Ahmad):**
+  - **The GPU is a fallback list, `["L4", "A10G", "L40S"]`:** no L4 was free, so Modal now takes the first of the
+    three that is. All fit the 7B in bf16 (L4 and A10G 24 GB, L40S 48 GB); the model, its revision and vLLM's
+    settings are the same on each. The check's container got an **A10G** (`nvidia-smi`: NVIDIA A10, 23,028 MiB).
+    The container prints its GPU's name at each start, so a result can name the GPU it ran on; the report stores
+    `L4, A10G or L40S (Modal)`, and a measurement in `results.md` names the one it got
+  - **Cost by GPU** (Modal's prices on 18 Dec, per second, with the same 4 cores and 32 GiB): L4 $0.000206 →
+    about **$1.19 an hour** in all; A10G $0.000275 → about **$1.44**; L40S $0.000553 → about **$2.44**. Still
+    nothing while scaled to zero, still at most one container
+  - **The proxy token is scoped:** on our workspace a proxy token is tied to environments and starts with none, so
+    the endpoint refused it until `modal workspace proxy-tokens allow <token id> main` (the environment the app is
+    deployed in). The protection itself is unchanged
+- **Deviation (lines 5-7, the top N), 18 Dec (OMNI-1306, approved by Ahmad):** going down the re-rank's order, a
+  frame whose 2 s bin already holds **2** kept frames is passed over, until 12 are kept (`PER_BIN = 2`). Algorithm 6
+  keeps the top N as they come. **Why:** on held-out video the top 12 bunched next to the alert: alert 67
+  (`Shoplifting027`) kept 12 frames within 1.3 s, all in one bin, so the dossier could have only one timeline line
+  (K-45), and TC-7 failed on it as written (report 6, `results.md`). A stored video keeps several frames per tenth
+  of a second and the temporal weight favours those nearest the alert. **What stays:** the three searches, the
+  weights, `N = 12`, the bins and the citations; the order within the kept frames is still the score's. The
+  number in each bin is chosen by hand, not tuned. `generation.evidence.per_bin` records it with each report
+- **Amended 18 Dec (OMNI-1306), the citations are part of the answer:** each sentence of the JSON answer is
+  `{"text": …, "cite": [ids]}`, the opening one sentence and each timeline entry `{"bin", "sentences": […]}`, and
+  vLLM's structured output limits `cite`'s items to **this report's citation ids** (an enum in the schema). The
+  stored text is each sentence followed by its ids in brackets, as before, and the grounding check reads it as
+  before. **Why:** with the ids asked for inside the text, Qwen2.5-VL-7B wrote none: 3 of 3 sentences uncited on
+  alert 67 as written (report 6), and 8 of 8 with the per-bin limit (an unstored run). **What stays honest:** the
+  list may be **empty**, so a sentence the model leaves uncited is still flagged "not cited"; ids the model writes
+  into the text itself are still read and checked. What the schema cannot check, and nothing else does (no second
+  model, as decided), is whether a cited frame shows what its sentence says
 - **Privacy:** frames are sent only to our own deployment on Modal (above), over HTTPS, never to an outside model
   API; Modal runs the container as Google Cloud would have run the VM. The keys live in `.env`, never in the
   repository

@@ -58,15 +58,15 @@ run the search and forecasting models for the live cameras.
 - [x] **Amend D-74 first:** the model runs on **our own deployment on Modal** (our code, our model weights, our
       account), not on an outside model API; footage goes only to that deployment. The GPU type (for example L4 or
       A10G, enough for Qwen2.5-VL-7B), the idle timeout, and the cost per hour recorded
-- [ ] **Ahmad:** creates the Modal account and sets up billing himself; the token goes only into `.env` (never the
+- [x] **Ahmad:** creates the Modal account and sets up billing himself; the token goes only into `.env` (never the
       repo)
-- [ ] `services/reporter/modal_app.py` (or similar): Qwen-VL served on Modal behind an **OpenAI-compatible
+- [x] `services/reporter/modal_app.py` (or similar): Qwen-VL served on Modal behind an **OpenAI-compatible
       endpoint**, protected by a key; it **scales to zero** when idle, so it costs nothing while unused
 - [ ] A check from the laptop: 8 frames from a held-out crime clip → a short, sensible description; the time per call
       recorded, **cold** (first call, the model loading) and **warm** (p50, max)
-- [ ] `docs/operations-guide.md`: how to deploy, call, stop and check it, its cost per hour, and how to keep it warm
+- [x] `docs/operations-guide.md`: how to deploy, call, stop and check it, its cost per hour, and how to keep it warm
       for a demo
-- [ ] **Until it works:** the rest of the week goes on with the fake backend (D-74's "two backends")
+- [x] **Until it works:** the rest of the week goes on with the fake backend (D-74's "two backends")
 
 ## OMNI-1302 · Reports: tables, API and background generation · Mon 14 Dec
 
@@ -110,8 +110,8 @@ run the search and forecasting models for the live cameras.
 - [ ] **TC-7, first half:** for one confirmed alert from a held-out clip (the replay crash or crime), generate a
       report and confirm it is a structured dossier with every event timestamped and cited; repeat for a second
       alert. Time to generate recorded
-- [ ] Screenshots: Generate → progress → the report → the list
-- [ ] `results.md`: TC-7 (first half), the generation time, the model and the GPU
+- [x] Screenshots: Generate → progress → the report → the list
+- [x] `results.md`: TC-7 (first half), the generation time, the model and the GPU
 
 ## OMNI-1307 · Docs and merge · Sat 19 Dec
 

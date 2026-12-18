@@ -51,29 +51,39 @@ Below are the evidence frames from the alert's footage, in time order, grouped i
 frame is preceded by its citation id and its time relative to the alert (t = the alert's frame).
 
 Write a structured incident dossier as JSON:
-- "opening": one sentence saying what the frames show overall.
-- "timeline": one entry per bin, in bin order, {{"bin": <bin number>, "text": "<one or two sentences>"}}, \
-describing what is visible in that bin's frames.
+- "opening": {{"text": "<one sentence saying what the frames show overall>", "cite": [<citation ids>]}}
+- "timeline": one entry per bin, in bin order, {{"bin": <bin number>, "sentences": [{{"text": "...", \
+"cite": [<citation ids>]}}]}}, with one or two sentences describing what is visible in that bin's frames.
 
-End every sentence with the citation ids of the frames it describes, in square brackets, for example \
-[{example}]. Describe only what is visible: people, vehicles, objects, where they are and how they move. \
+Cite every sentence: in its "cite", list the citation ids of the frames it describes, for example \
+["{example}"]. Describe only what is visible: people, vehicles, objects, where they are and how they move. \
 Do not guess who anyone is, what they intend, or anything the frames do not show."""
 
-SCHEMA = {
-    "type": "object",
-    "properties": {
-        "opening": {"type": "string"},
-        "timeline": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {"bin": {"type": "integer"}, "text": {"type": "string"}},
-                "required": ["bin", "text"],
+
+def schema(ids: list[str]) -> dict:
+    """The dossier's JSON schema (D-74, amended 18 Dec): each sentence with its `cite` list, whose items can only
+    be this report's citation ids. The list may be empty: a sentence the model leaves uncited stays possible, and
+    the grounding check flags it."""
+    sentence = {
+        "type": "object",
+        "properties": {"text": {"type": "string"}, "cite": {"type": "array", "items": {"type": "string", "enum": ids}}},
+        "required": ["text", "cite"],
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "opening": sentence,
+            "timeline": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"bin": {"type": "integer"}, "sentences": {"type": "array", "items": sentence}},
+                    "required": ["bin", "sentences"],
+                },
             },
         },
-    },
-    "required": ["opening", "timeline"],
-}
+        "required": ["opening", "timeline"],
+    }
 
 
 class ModelError(RuntimeError):
@@ -195,7 +205,8 @@ class OpenAIBackend:
             raise ModelError("the vision-language model is not configured (VLM_URL is empty in .env)")
         body = {
             "model": self.model, "messages": prompt.messages(), "max_tokens": self.max_tokens, "temperature": 0,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "dossier", "schema": SCHEMA}},
+            "response_format": {"type": "json_schema", "json_schema": {
+                "name": "dossier", "schema": schema([i for b in prompt.bins for i in b.ids])}},
         }
         try:
             response = httpx.post(self.url.rstrip("/") + "/chat/completions", json=body, timeout=self.timeout_s,
@@ -220,10 +231,12 @@ class FakeBackend:
 
     def complete(self, prompt: Prompt) -> Answer:
         first = prompt.bins[0].ids[0]
-        timeline = [{"bin": b.number, "text": f"Fake model: {len(b.frames)} frame(s) of this bin, not described "
-                                               f"[{', '.join(b.ids)}]."} for b in prompt.bins]
+        timeline = [{"bin": b.number, "sentences": [{
+            "text": f"Fake model: {len(b.frames)} frame(s) of this bin, not described.", "cite": b.ids}]}
+            for b in prompt.bins]
         return Answer(json.dumps({
-            "opening": f"Not written by a vision-language model: the fake backend describes no frame [{first}].",
+            "opening": {"text": "Not written by a vision-language model: the fake backend describes no frame.",
+                        "cite": [first]},
             "timeline": timeline,
         }))
 
@@ -296,9 +309,24 @@ def parse(content: str) -> dict:
         answer = json.loads(content[start:end + 1]) if start != -1 else None
     except json.JSONDecodeError:
         answer = None
-    if not isinstance(answer, dict) or not isinstance(answer.get("opening"), str) or not isinstance(answer.get("timeline"), list):
+    if not isinstance(answer, dict) or not rendered(answer.get("opening")) or not isinstance(answer.get("timeline"), list):
         raise ModelError("the vision-language model's answer is not the dossier asked for")
     return answer
+
+
+def rendered(part) -> str:
+    """A sentence object as text with its citations in brackets, as D-74 writes them: {"text": "A car stops.",
+    "cite": ["C3@14:05:02"]} -> "A car stops. [C3@14:05:02]"; an entry's sentences joined; a plain string as it
+    is (ids the model wrote into the text itself are read by the grounding check too)."""
+    if isinstance(part, str):
+        return part.strip()
+    if not isinstance(part, dict):
+        return ""
+    if isinstance(part.get("sentences"), list):
+        return " ".join(t for t in (rendered(x) for x in part["sentences"]) if t)
+    text = part.get("text").strip() if isinstance(part.get("text"), str) else ""
+    cite = [i.strip() for i in part.get("cite") or [] if isinstance(i, str) and i.strip()]
+    return f"{text} [{', '.join(cite)}]" if text and cite else text
 
 
 def account(answer: dict, bins: list[Bin], known: set[str]) -> tuple[list[dict], list[dict], list[int]]:
@@ -309,18 +337,18 @@ def account(answer: dict, bins: list[Bin], known: set[str]) -> tuple[list[dict],
     timeline: list[dict] = []
     last_t = bins[0].t
     for entry in answer["timeline"]:
-        if not isinstance(entry, dict) or not isinstance(entry.get("text"), str) or not entry["text"].strip():
+        text = rendered(entry)
+        if not isinstance(entry, dict) or not text:
             continue
         b = by_number.get(entry.get("bin")) if isinstance(entry.get("bin"), int) else None
         t = b.t if b else last_t
         last_t = t
-        checked = ground(entry["text"].strip(), known)
+        checked = ground(text, known)
         ids = list(dict.fromkeys(i for s in checked for i in s["citation_ids"] if i in known))
-        timeline.append({"t": t, "bin": b.number if b else None, "text": entry["text"].strip(),
-                         "citation_ids": ids, "sentences": checked})
+        timeline.append({"t": t, "bin": b.number if b else None, "text": text, "citation_ids": ids, "sentences": checked})
     timeline.sort(key=lambda e: e["t"])  # stable: entries of one bin keep the model's order
     described = {e["bin"] for e in timeline}
-    return ground(answer["opening"].strip(), known), timeline, [b.number for b in bins if b.number not in described]
+    return ground(rendered(answer["opening"]), known), timeline, [b.number for b in bins if b.number not in described]
 
 
 def narrative_of(opening: list[dict], timeline: list[dict]) -> str:

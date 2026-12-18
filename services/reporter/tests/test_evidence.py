@@ -99,6 +99,22 @@ def test_rerank_weighs_similarity_time_and_camera_and_keeps_an_items_best_score(
     assert len(rerank(lists, incident, top_n=2)) == 2
 
 
+def test_at_most_two_frames_per_bin_spread_the_top_n_over_the_window():
+    """D-74's deviation (18 Dec): going down the score order, a frame whose 2 s bin already has two is passed over;
+    with `per_bin=None` it is Algorithm 6 as written. Eight frames in one bin next to the alert, four further out."""
+    incident = _incident(video_id=12, timestamp_s=16.0)
+    near = [_hit(i, 16.0 + i / 100, 0.9, camera_id=None, video_id=12) for i in range(8)]  # bin 8, the best
+    far = [_hit(20 + i, 16.0 - 2 * (i + 1), 0.5, camera_id=None, video_id=12) for i in range(4)]  # bins 7, 6, 5, 4
+    lists = {FRAME_QUERY: near + far}
+
+    as_written = rerank(lists, incident, per_bin=None, top_n=6)
+    limited = rerank(lists, incident, top_n=6)
+
+    assert {time_bin(s.hit.timestamp_s) for s in as_written} == {8}
+    assert [s.hit.segment_id for s in limited] == [0, 1, 20, 21, 22, 23]
+    assert max(sum(time_bin(s.hit.timestamp_s) == b for s in limited) for b in range(4, 9)) == 2
+
+
 def test_citation_ids_name_the_footage_and_the_moment():
     assert cite_id(_hit(1, 34.5, 0, camera_id=None, video_id=12), TZ) == "V12@0:34.5"
     assert cite_id(_hit(1, 3723.44, 0, camera_id=None, video_id=12), TZ) == "V12@1:02:03.4"
@@ -111,7 +127,7 @@ def test_bins_are_in_time_order_with_unique_ids():
     # Three camera frames within one second (the same id by format), and others; given best first.
     lists = {FRAME_QUERY: [_hit(5, T + 4.9, 0.9), _hit(6, T + 0.2, 0.8), _hit(7, T + 0.5, 0.7), _hit(8, T + 0.9, 0.6),
                            _hit(9, T - 3.0, 0.5)]}
-    evidence = binned_evidence(rerank(lists, incident), incident, TZ)
+    evidence = binned_evidence(rerank(lists, incident, per_bin=None), incident, TZ)
 
     assert [e.segment_id for e in evidence] == [9, 6, 7, 8, 5]
     assert [e.timestamp_s for e in evidence] == sorted(e.timestamp_s for e in evidence)

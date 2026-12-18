@@ -124,7 +124,8 @@ function Sentences({ sentences, known }: { sentences: CheckedSentence[]; known: 
   );
 }
 
-function Evidence({ citation, onVideo }: { citation: ReportCitation; onVideo: boolean }) {
+function Evidence({ citation }: { citation: ReportCitation }) {
+  const onVideo = citation.video_id !== null;
   const picture = citation.thumb_url ? (
     // A thumbnail nginx serves straight off the volume (OMNI-307).
     // eslint-disable-next-line @next/next/no-img-element
@@ -153,16 +154,19 @@ function Evidence({ citation, onVideo }: { citation: ReportCitation; onVideo: bo
 }
 
 function Done({ report }: { report: Report }) {
-  const onVideo = report.video_id !== null;
   const known = new Set(report.citations.map((c) => c.id));
   const g = report.generation ?? {};
   const ev = g.evidence ?? {};
+  // The evidence's footage, not the alert's: a replay alert is on a camera, but its frames are the stored video's.
+  const onVideo = ev.footage ? ev.footage.startsWith("video:") : report.video_id !== null;
+  const video = report.citations.find((c) => c.video_id !== null);
+  const footage = onVideo && video ? (video.video ?? `Video ${video.video_id}`) : footageName(report);
   const opening = g.opening ?? [];
   const grounding = g.grounding;
   const fake = report.model === "fake" || g.backend === "fake";
   const window =
     ev.alert_timestamp_s !== undefined && ev.R_s !== undefined
-      ? `${moment(ev.alert_timestamp_s - ev.R_s, onVideo)} to ${moment(ev.alert_timestamp_s + ev.R_s, onVideo)}, ${ev.R_s} s either side of the alert at ${moment(ev.alert_timestamp_s, onVideo)}`
+      ? `${moment(onVideo ? Math.max(0, ev.alert_timestamp_s - ev.R_s) : ev.alert_timestamp_s - ev.R_s, onVideo)} to ${moment(ev.alert_timestamp_s + ev.R_s, onVideo)}, ${ev.R_s} s either side of the alert at ${moment(ev.alert_timestamp_s, onVideo)}`
       : null;
 
   return (
@@ -175,8 +179,14 @@ function Done({ report }: { report: Report }) {
       )}
 
       <dl className="grid gap-x-8 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+        {onVideo && report.camera_id !== null && (
+          <>
+            <dt className="text-ns-muted">Camera</dt>
+            <dd>{footageName(report)}</dd>
+          </>
+        )}
         <dt className="text-ns-muted">{onVideo ? "Video" : "Camera"}</dt>
-        <dd>{footageName(report)}</dd>
+        <dd>{footage}</dd>
         {window && (
           <>
             <dt className="text-ns-muted">Window</dt>
@@ -223,7 +233,7 @@ function Done({ report }: { report: Report }) {
         </h2>
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
           {report.citations.map((citation) => (
-            <Evidence key={citation.id} citation={citation} onVideo={onVideo} />
+            <Evidence key={citation.id} citation={citation} />
           ))}
         </ul>
       </section>

@@ -26,6 +26,7 @@ from reporter.narrative import (
     ground,
     jpeg_of,
     parse,
+    rendered,
     sentences,
 )
 from reporter.settings import Settings, settings
@@ -271,3 +272,25 @@ def test_the_stored_revision_is_the_one_modal_deploys():
                          re.MULTILINE).group(1)
     assert Settings.model_fields["vlm_model_revision"].default == deployed
     assert Settings.model_fields["vlm_model"].default == "Qwen/Qwen2.5-VL-7B-Instruct"
+
+
+def test_citations_are_part_of_the_answer_and_limited_to_the_evidence(alert, tmp_path, monkeypatch):
+    """D-74, amended 18 Dec: each sentence comes with its `cite` list, which the schema limits to the report's ids;
+    a sentence left with an empty list is still flagged."""
+    assert rendered({"text": "A car stops.", "cite": ["V1@0:01.0", "V1@0:01.5"]}) == "A car stops. [V1@0:01.0, V1@0:01.5]"
+    assert rendered({"text": "A car stops.", "cite": []}) == "A car stops."
+    post = _Post({"opening": {"text": "A person crosses the shop.", "cite": ["C7@10:00:58"]}, "timeline": [
+        {"bin": 1, "sentences": [{"text": "A person stands at the door.", "cite": ["C7@10:00:58", "C7@10:00:59"]},
+                                 {"text": "Someone else may be outside.", "cite": []}]},
+        {"bin": 2, "sentences": [{"text": "The person walks to the shelf.", "cite": ["C7@10:01:00"]}]},
+    ]})
+    monkeypatch.setattr(narrative.httpx, "post", post)
+
+    written = NarrativeStage(_backend(), BIN_S).write(engine, Job(alert["report"], alert["alert"]), _evidence(tmp_path))
+
+    enum = post.calls[0]["json"]["response_format"]["json_schema"]["schema"]["properties"]["opening"]["properties"]["cite"]
+    assert enum["items"]["enum"] == [e.cite_id for e in _evidence()]
+    assert written.narrative.splitlines()[0] == "A person crosses the shop. [C7@10:00:58]"
+    assert [[s["grounded"] for s in e["sentences"]] for e in written.timeline] == [[True, False], [True]]
+    assert written.timeline[0]["citation_ids"] == ["C7@10:00:58", "C7@10:00:59"]
+    assert written.generation["grounding"]["flagged_sentences"] == ["Someone else may be outside."]

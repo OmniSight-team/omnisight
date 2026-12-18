@@ -29,7 +29,8 @@ class Settings(CommonSettings):
     vlm_model: str = "Qwen/Qwen2.5-VL-7B-Instruct"
     vlm_api_key: str = ""
     vlm_model_revision: str = "cc594898137f460bfe9f0759e9844b3ce807cfb5"
-    vlm_gpu: str = "L4 (Modal)"
+    # The GPU is one of Modal's fallback list (D-74, amended 18 Dec); which one a container got is in its log.
+    vlm_gpu: str = "L4, A10G or L40S (Modal)"
     # A cold start loads about 16 GB of weights: wait long rather than fail a report that would have been written.
     vlm_timeout_s: float = 1500.0
     vlm_max_tokens: int = 1024

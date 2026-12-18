@@ -42,6 +42,9 @@ K2 = 50
 WEIGHTS = (0.5, 0.3, 0.2)  # similarity, closeness in time, camera
 TOP_N = 12
 BIN_S = 2.0
+# Deviation (D-74, amended 18 Dec, Ahmad): at most this many of the top N per 2 s bin. Algorithm 6 takes the top N
+# as they come; on held-out video they bunched into one bin (alert 67: 12 frames within 1.3 s, K-45).
+PER_BIN = 2
 
 FRAME_QUERY = "frame_text"  # frame_vectors by SigLIP 2's text vector
 CLIP_QUERY = "clip_text"  # clip_vectors by InternVideo2's text vector
@@ -231,9 +234,12 @@ def scaled(hits: list[Hit]) -> list[float]:
 
 
 def rerank(lists: dict[str, list[Hit]], incident: Incident, *, r_s: float = R_S,
-           weights: tuple[float, float, float] = WEIGHTS, top_n: int = TOP_N) -> list[Scored]:
+           weights: tuple[float, float, float] = WEIGHTS, top_n: int = TOP_N, per_bin: int | None = PER_BIN,
+           bin_s: float = BIN_S) -> list[Scored]:
     """Lines 5-7: each item's score; an item (a segment) found by several searches keeps its best; the best
-    `top_n`, best first (ties: closer in time, then the earlier frame)."""
+    `top_n`, best first (ties: closer in time, then the earlier frame). D-74's deviation: going down that order,
+    an item whose 2 s bin already has `per_bin` items is passed over, so the N spread over the window; `per_bin`
+    None is Algorithm 6 as written."""
     w_sim, w_time, w_cam = weights
     best: dict[int, Scored] = {}
     for hits in lists.values():
@@ -244,7 +250,18 @@ def rerank(lists: dict[str, list[Hit]], incident: Incident, *, r_s: float = R_S,
             if hit.segment_id not in best or item.score > best[hit.segment_id].score:
                 best[hit.segment_id] = item
     ordered = sorted(best.values(), key=lambda s: (-s.score, -s.temporal, s.hit.timestamp_s))
-    return ordered[:top_n]
+    if per_bin is None:
+        return ordered[:top_n]
+    kept: list[Scored] = []
+    in_bin: dict[int, int] = {}
+    for item in ordered:
+        b = time_bin(item.hit.timestamp_s, bin_s)
+        if in_bin.get(b, 0) < per_bin:
+            kept.append(item)
+            in_bin[b] = in_bin.get(b, 0) + 1
+            if len(kept) == top_n:
+                break
+    return kept
 
 
 # ---------------------------------------------------------------------------- lines 8-10: bins, citations
@@ -342,6 +359,7 @@ class EvidenceStage:
             raise EvidenceError("no stored frame of this footage has vectors within 30 s of the alert")
         return Gathered(evidence=evidence, info={
             "q_text": q_text, "R_s": R_S, "K1": K1, "K2": K2, "weights": list(WEIGHTS), "N": TOP_N, "bin_s": BIN_S,
+            "per_bin": PER_BIN,
             "footage": incident.footage, "alert_timestamp_s": incident.timestamp_s,
             "found": {name: len(hits) for name, hits in lists.items()},
             "alert_clip_vector": alert_vector is not None,

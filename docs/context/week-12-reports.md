@@ -414,3 +414,65 @@ cited", never as fact.
 An operator can ask for a report on a confirmed alert, watch it run, read the account with every citation linked
 to its frame, and find it again in the list by day and camera. Report 5 stays in the stack's database as the
 record of the running-state check.
+
+## OMNI-1306 · TC-7 (first half) and the proof
+
+### Why this ticket exists
+
+TC-7's first half: a report on a confirmed alert from held-out footage must be a structured dossier, every event
+timestamped and cited, written by the real model, with its time recorded. This is the slice's proof.
+
+### What was done
+
+2026-12-18.
+
+- **Before Modal (morning):** the held-out alerts **#67** (crime, `Shoplifting027` at 15.6 s) and **#66** (crash,
+  CCD `000284` at 1.5 s) found; their evidence run read-only: both use all three searches, but #67's 12 frames lie
+  within 1.3 s in one bin (added to K-45). `services/reporter/reporter/tc7.py` written: the TC-7 check per report
+  (done, not the fake, opening, every entry timed, every sentence grounded, every id stored; the time three ways)
+- **Modal up (Ahmad, evening):** `check_vlm.py` passed warm; the proxy token had to be allowed into the `main`
+  environment; no L4 was free, so the GPU became the fallback list L4 → A10G → L40S. Documented in §10 and D-74
+  (amended 18 Dec, with the cost per GPU from Modal's prices); `modal_app.py` now prints its GPU at each start (from
+  the next deploy); the reporter stores the GPU as "L4, A10G or L40S (Modal)" and a result names the one it got,
+  read with `nvidia-smi` in the container: an **A10G** for every call today. `results.md`: the check (warm p50
+  1.13 s, max 1.38 s, cold not yet)
+- **TC-7 on #67 as written (Ahmad: first, and record it):** #67 confirmed, **Generate report** → report 6 in 17.7 s
+  (model 4.67 s). **Fail:** 3 of 3 sentences carry no citation; one bin, one timeline line. Recorded
+- **The report page showed video evidence in camera time** (`02:00:15` instead of `0:15.5`): a replay alert sits on
+  a camera, but its evidence is the stored video. Fixed: the page reads the footage from `generation.evidence`
+  and each citation's own video; the window's start is clamped at 0:00 on a video. (The dev server does not see
+  edits on the Windows mount; `docker compose restart frontend` after each)
+- **The per-bin limit (approved by Ahmad):** `PER_BIN = 2` in `evidence.py`'s re-rank, `per_bin=None` keeps
+  Algorithm 6 as written; a test; D-74 deviation. #67's evidence: 7 bins over -1.9 to +25.3 s
+- **The citations, still none with the limit** (#67 unstored: 8 of 8 uncited): the model fills the JSON shape and
+  ignores "end every sentence with the ids in brackets". **Fix (D-74 amendment):** each sentence is
+  `{"text", "cite": [ids]}` in the structured answer, the ids limited to the report's by an enum in the schema, the
+  list allowed empty so an uncited sentence is still possible and still flagged. Stored and checked as before
+  (`rendered` turns it into "text [ids]"). Tests: the schema's enum, the rendering, an empty list flagged
+- **#67 with both, unstored:** 8 of 8 cited, 7 bins. **#66 in the product:** confirmed, Generate → report 7 in
+  17.4 s (model 13.63 s): **5 of 5 cited, 3 timestamped lines, TC-7 check PASS**. Read by eye against the frames:
+  mostly right; "a red vehicle enters from the left" at 2.0-2.4 s is not in those frames; the cut-in (the crash)
+  is not described
+- Screenshots in `docs/evidence/reports/`: confirmed alerts with Generate, progress (waiting, writing), report 7,
+  report 6, the list
+
+### Verification performed
+
+- Reporter tests: 31 passed (the per-bin test, the `cite` test, the old text form still parsed); ruff clean;
+  `tsc` clean after the page fix
+- On the stack: reports 6 and 7 through the browser as the operator; `python -m reporter.tc7 6 7`: 6 FAIL, 7 PASS;
+  the GPU from `nvidia-smi` in the serving container (NVIDIA A10, 23,028 MiB) for both
+- The page after the fix: report 6 shows `Shoplifting027_x264.mp4`, window 0:00.0 to 0:45.6, times 0:14.4...
+
+### Not verified
+
+- **A second stored passing report:** #67's report is report 6 (as written); the API returns it again, so #67 with
+  the final pipeline was run unstored. TC-7 asks for two alerts: #68 (the same held-out clip at 18.7 s) is the one
+  left, and confirming it is the operator's call
+- The cold start (every call today hit a warm container); a run on an L4 or L40S
+- Whether each cited frame shows what its sentence says: one sentence of report 7 does not, and nothing checks it
+
+### Result
+
+TC-7's first half fails with D-74 as written (no citations, one bin) and passes on one held-out alert with the
+per-bin limit and the cited answer (report 7, 17.4 s, A10G); a second stored alert is still to run.

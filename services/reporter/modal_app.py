@@ -1,7 +1,7 @@
 """The vision-language model for incident reports, served on Modal (OMNI-1301, D-74).
 
-Qwen2.5-VL-7B-Instruct at a pinned revision, behind vLLM's OpenAI-compatible server, on one L4 in
-our own Modal account. Not part of the Docker stack: it is deployed from the laptop and the
+Qwen2.5-VL-7B-Instruct at a pinned revision, behind vLLM's OpenAI-compatible server, on one GPU in
+our own Modal account: an L4, else an A10G, else an L40S, whichever Modal has free (all 24 GB or more). Not part of the Docker stack: it is deployed from the laptop and the
 reporter reaches it over HTTPS with `VLM_URL` and `VLM_API_KEY` (docs/operations-guide.md, section 10).
 
     uv run --with modal modal deploy services/reporter/modal_app.py      # deploy or update
@@ -27,7 +27,7 @@ import modal
 
 MODEL = "Qwen/Qwen2.5-VL-7B-Instruct"
 MODEL_REVISION = "cc594898137f460bfe9f0759e9844b3ce807cfb5"  # D-74, the repo's head on 14 Dec 2026
-GPU = "L4"
+GPU = ["L4", "A10G", "L40S"]  # fallback order: Modal takes the first one that is free (all fit Qwen2.5-VL-7B)
 PORT = 8000
 MINUTES = 60
 # D-74: up to 12 evidence frames per report, long side 448 px; room for a few more.
@@ -74,6 +74,8 @@ class Server:
             "--limit-mm-per-prompt", f'{{"image": {MAX_IMAGES}, "video": 0}}',
             "--mm-processor-kwargs", f'{{"max_pixels": {MAX_PIXELS}}}',
         ]  # fmt: skip
+        # Which GPU of the fallback list this container got, in `modal app logs omnisight-vlm` (D-74).
+        subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], check=False)
         self.process = subprocess.Popen(command)
 
     @modal.exit()
