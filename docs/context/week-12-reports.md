@@ -117,6 +117,13 @@ needs the model answering from the laptop, and its cost and how to start and sto
 - Whether Modal holds a request open through a cold start of several minutes, or answers first with an error the
   client must retry
 
+### Closed (18 Dec)
+
+Ahmad ran `check_vlm.py` on Modal: `Qwen/Qwen2.5-VL-7B-Instruct` served on an A10G (no L4 was free; the GPU is a
+fallback list, D-74), warm p50 1.13 s, max 1.38 s. Call 1 hit a warm container, so there is no cold number, and
+Ahmad chose to skip measuring it: recorded as **not measured** in `results.md`. Every report in OMNI-1306 also ran
+warm, so whether Modal holds a request open through a cold start stays unverified. OMNI-1301 closed.
+
 ---
 
 ## OMNI-1302 · Reports: tables, API and background generation
@@ -476,6 +483,37 @@ timestamped and cited, written by the real model, with its time recorded. This i
 
 ### Result
 
-TC-7's first half fails with D-74 as written (no citations, one bin) and passes on one held-out alert with the
+TC-7's first half fails with D-74 as written (no citations, one bin) and passes with the
 per-bin limit and the cited answer on two stored held-out alerts: report 7 (#66, 17.4 s) and report 8 (#67,
 26.4 s in the reporter), both 5 of 5 cited, A10G warm. TC-7's first half passes.
+
+---
+
+## OMNI-1307 · Docs and merge
+
+### Why this ticket exists
+
+The week ends with the reports written into the tracker and the architecture, and both branches merged into `master`
+in the agreed order: Cyrine's first, then this one with one `alembic merge heads` migration.
+
+### What was done
+
+- **`requirements-tracker.md`:** FR-7 (first half, single camera) and TC-7 (first half: report 6 fails as written,
+  reports 7 and 8 pass with D-74's two changes). FR-6 keeps the threshold result and now says the four-tier cascade is
+  **skipped** (slice 12 dropped: tier 3 would put Qwen in the live alert path and delay every alert), and that the
+  vision–language model is used in the reports instead. TC-6 marked **Skipped**; "Skipped" added to the status list
+- **`docs/architecture/slice-13-reports.md`:** the reporter and Algorithm 6 on one camera: the pages, the API, the
+  worker's stages, the three searches, the re-rank with the per-bin limit, the one model call on Modal, the grounding
+  check, and what is not covered
+- **D-74's index row** in `decisions.md` brought up to date: the GPU fallback list and its cost range, the per-bin
+  deviation and the `cite` list (the full entry already had them)
+- **The merge, checked without merging** (`git merge-tree`, read-only): `slice-15-mcp` as on GitHub (`8643bdb`,
+  Cyrine's OMNI-1500 and 1501 only) against this branch conflicts in two files, both expected by the shared rules:
+  `docs/decisions.md` (the index: D-73 and D-74 rows side by side; keep both) and `services/query/app/models.py`
+  (her tables and ours, both at the end; keep both). `main.py` merges by itself. Migrations: two heads from
+  `d5f2b8c4a6e1`, hers `2638bc129ee8` and ours `e1a7c3d9b5f2`
+
+### Not done
+
+- **The merge box:** Cyrine's branch is not finished (OMNI-1502 to 1506 open on GitHub) and goes first, so this
+  branch's merge, the merge migration and the full `uv run pytest` wait for her

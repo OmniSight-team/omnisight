@@ -62,8 +62,9 @@ run the search and forecasting models for the live cameras.
       repo)
 - [x] `services/reporter/modal_app.py` (or similar): Qwen-VL served on Modal behind an **OpenAI-compatible
       endpoint**, protected by a key; it **scales to zero** when idle, so it costs nothing while unused
-- [ ] A check from the laptop: 8 frames from a held-out crime clip → a short, sensible description; the time per call
-      recorded, **cold** (first call, the model loading) and **warm** (p50, max)
+- [x] A check from the laptop: 8 frames from a held-out crime clip → a short, sensible description; the time per call
+      recorded, **cold** (first call, the model loading) and **warm** (p50, max). Cold: not measured (skipped,
+      Ahmad 18 Dec)
 - [x] `docs/operations-guide.md`: how to deploy, call, stop and check it, its cost per hour, and how to keep it warm
       for a demo
 - [x] **Until it works:** the rest of the week goes on with the fake backend (D-74's "two backends")
@@ -115,8 +116,8 @@ run the search and forecasting models for the live cameras.
 
 ## OMNI-1307 · Docs and merge · Sat 19 Dec
 
-- [ ] `requirements-tracker.md`: FR-7 (first half), TC-7 (first half); FR-6 marked **skipped** (verification
+- [x] `requirements-tracker.md`: FR-7 (first half), TC-7 (first half); FR-6 marked **skipped** (verification
       cascade) with the reason, and the vision–language model's new place in the reports
-- [ ] `docs/architecture/`: the reporter and Algorithm 6
+- [x] `docs/architecture/`: the reporter and Algorithm 6
 - [ ] After Cyrine's branch is merged: merge `slice-13-reports`, add the `alembic merge heads` migration,
       `uv run pytest` passes
