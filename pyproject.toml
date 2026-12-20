@@ -36,3 +36,11 @@ markers = [
 # OMNI-704: model tests are opt-in, so the everyday suite does not load a 4.5 GB model.
 # A later -m on the command line replaces this one.
 addopts = "-m 'not model'"
+
+# Slice 15 (OMNI-1502): `opencv-python` is in the lock only as an sdist (never installed, see the override
+# above), so any re-lock had to build it to read its dependencies, which fails on Windows. Its metadata is
+# given here instead, so adding a workspace package (`omnisight-mcp`) can re-lock without building it.
+[[tool.uv.dependency-metadata]]
+name = "opencv-python"
+version = "5.0.0.93"
+requires-dist = ["numpy>=2"]

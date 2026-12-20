@@ -308,6 +308,21 @@ services:
       - query
       - frontend
 
+  # Slice 15 · Integrations (OMNI-1502, D-73), Cyrine: the MCP server for outside AI agents. A thin client of
+  # query's `/integrations/agent/*` routes, which check every key; reached only through nginx at /mcp.
+  mcp:
+    build:
+      context: .
+      dockerfile: services/mcp/Dockerfile
+    restart: unless-stopped
+    environment:
+      QUERY_BASE_URL: http://query:8000
+      OMNISIGHT_PUBLIC_URL: ${OMNISIGHT_PUBLIC_URL:-https://localhost}
+    volumes:
+      - ./services/mcp:/workspace/services/mcp
+    depends_on:
+      - query
+
 volumes:
   postgres_data:
   frontend_node_modules:

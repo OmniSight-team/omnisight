@@ -1,0 +1,10 @@
+# Slice 15 (Cyrine): build context for the mcp image only (K-44).
+# Docker reads this file instead of a root .dockerignore when it builds
+# services/mcp/Dockerfile. The image needs only these three paths.
+*
+!pyproject.toml
+!uv.lock
+!services
+**/.venv
+**/__pycache__
+**/.pytest_cache

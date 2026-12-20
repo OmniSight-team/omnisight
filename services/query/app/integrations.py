@@ -2,67 +2,36 @@
 
 An agent connects to the MCP service with a key instead of a login. The key acts as **one user** and never
 past that user's role: at creation a scope the user's role cannot use is refused, and at every call the key,
-its scopes and the user's current role are checked again (`agent_key`, `require_scope`). Only the key's
+its scopes and the user's current role are checked again (`integrations_auth`). Only the key's
 SHA-256 is stored; the key itself is returned once, by the create call. Revoking sets `revoked_at`, and since
 every call reads the key from the database, the very next call is refused.
 
 Keys are created, listed and revoked by admins only, who also read the log of calls (`api_requests`, filled
 by the agent routes in OMNI-1503). A key is never accepted on the dashboard's routes: those take a login token.
+The agent's own routes (`integrations_agent`) are included in this router, so `main.py` has one line for both.
 """
 
-import hashlib
-import secrets
 from datetime import UTC, datetime
-from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from omnisight_common import Role
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import INSUFFICIENT_ROLE_MESSAGE, require_role
+from app.deps import require_role
+from app.integrations_agent import router as agent_router
+from app.integrations_auth import SCOPE_ROLES, Scope, agent_key, hash_key, new_key
 from app.models import ApiKey, ApiRequest, User
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 
 
-class Scope(StrEnum):
-    SEARCH = "search"
-    ANALYZE = "analyze"
-    ALERTS_READ = "alerts:read"
-    ALERTS_STREAM = "alerts:stream"
-
-
-EVERY_ROLE = (Role.OPERATOR, Role.ANALYST, Role.ADMIN)
-# The roles the dashboard's own route allows, per scope (D-73), so a key never does what its user could not:
-# search (`search.py`: operators, analysts, admins), the alert list (`alerts.py`: every signed-in role), a
-# moment's frames and forecast (every signed-in role).
-SCOPE_ROLES: dict[Scope, tuple[Role, ...]] = {
-    Scope.SEARCH: (Role.OPERATOR, Role.ANALYST, Role.ADMIN),
-    Scope.ANALYZE: EVERY_ROLE,
-    Scope.ALERTS_READ: EVERY_ROLE,
-    Scope.ALERTS_STREAM: EVERY_ROLE,
-}
-
-KEY_PREFIX = "osk_"
-INVALID_KEY_MESSAGE = "invalid or revoked key"
 KEY_NOT_FOUND_MESSAGE = "key not found"
 INACTIVE_USER_MESSAGE = "a key's user must be an existing, active user"
 MAX_LOG_LIMIT = 500
-
-
-def new_key() -> str:
-    """`osk_` and 32 random bytes, URL-safe base64: 47 characters."""
-    return KEY_PREFIX + secrets.token_urlsafe(32)
-
-
-def hash_key(key: str) -> str:
-    """SHA-256 hex: a random 256-bit key needs no slow hash (D-73)."""
-    return hashlib.sha256(key.encode()).hexdigest()
 
 
 class KeyCreateIn(BaseModel):
@@ -184,51 +153,12 @@ def request_log(
     ]
 
 
-# --- What an agent's call goes through (D-73) ---
-
-agent_bearer = HTTPBearer(auto_error=False)
-
-
-def agent_key(
-    credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer), db: Session = Depends(get_db)
-) -> tuple[ApiKey, User]:
-    """The key and its user, read from the database on every call: 401 for no key, an unknown or revoked one,
-    or one whose user is disabled. Records when the key was last used."""
-    refused = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED, detail=INVALID_KEY_MESSAGE, headers={"WWW-Authenticate": "Bearer"}
-    )
-    if credentials is None or not credentials.credentials.startswith(KEY_PREFIX):
-        raise refused
-    row = db.execute(
-        select(ApiKey, User).join(User, User.id == ApiKey.user_id).where(ApiKey.key_hash == hash_key(credentials.credentials))
-    ).first()
-    if row is None:
-        raise refused
-    key, user = row
-    if key.revoked_at is not None or not user.is_active:
-        raise refused
-    key.last_used_at = datetime.now(UTC)
-    db.commit()
-    return key, user
-
-
-def require_scope(scope: Scope):
-    """A valid key that holds `scope` (403 if not) and whose user's **current** role may use it (403 if not)."""
-
-    def dependency(principal: tuple[ApiKey, User] = Depends(agent_key)) -> tuple[ApiKey, User]:
-        key, user = principal
-        if scope.value not in key.scopes:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"key lacks scope {scope.value}")
-        if user.role not in SCOPE_ROLES[scope]:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=INSUFFICIENT_ROLE_MESSAGE)
-        return principal
-
-    return dependency
-
-
 @router.get("/agent/whoami", response_model=WhoAmIOut)
 def whoami(principal: tuple[ApiKey, User] = Depends(agent_key)) -> WhoAmIOut:
     """Who a key acts as and what it may do: the MCP service's check that a key works (OMNI-1504's connection
     test). Needs a valid key, no scope."""
     key, user = principal
     return WhoAmIOut(key_id=key.id, name=key.name, user_id=user.id, role=user.role, scopes=key.scopes)
+
+
+router.include_router(agent_router)

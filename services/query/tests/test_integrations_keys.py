@@ -9,9 +9,9 @@ import hashlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app import integrations
+from app import integrations_auth
 from app.db import SessionLocal
-from app.integrations import Scope, require_scope
+from app.integrations_auth import Scope, require_scope
 from app.main import app
 from app.models import ApiKey, ApiRequest, User
 from app.security import hash_password
@@ -242,7 +242,7 @@ def test_a_key_needs_the_scope_for_the_call():
 
 def test_a_key_cannot_get_a_scope_its_users_role_cannot_use(monkeypatch):
     # Today every role may search; a role the dashboard's search refused could not be given the scope.
-    monkeypatch.setitem(integrations.SCOPE_ROLES, Scope.SEARCH, (Role.ANALYST, Role.ADMIN))
+    monkeypatch.setitem(integrations_auth.SCOPE_ROLES, Scope.SEARCH, (Role.ANALYST, Role.ADMIN))
     resp = client.post("/integrations/keys", json={"name": "x", "scopes": ["alerts:read", "search"],
                                                    "user_id": _user_id(EMAILS[Role.OPERATOR])},
                        headers=_headers(Role.ADMIN))
@@ -252,7 +252,7 @@ def test_a_key_cannot_get_a_scope_its_users_role_cannot_use(monkeypatch):
 def test_a_key_loses_a_scope_when_its_users_role_no_longer_allows_it(monkeypatch):
     key = _create(scopes=["search"], user_id=_user_id(EMAILS[Role.OPERATOR]))["key"]
     assert scoped_client.get("/needs-search", headers=_bearer(key)).status_code == 200
-    monkeypatch.setitem(integrations.SCOPE_ROLES, Scope.SEARCH, (Role.ANALYST, Role.ADMIN))
+    monkeypatch.setitem(integrations_auth.SCOPE_ROLES, Scope.SEARCH, (Role.ANALYST, Role.ADMIN))
     resp = scoped_client.get("/needs-search", headers=_bearer(key))
     assert resp.status_code == 403 and resp.json()["detail"] == "insufficient role"
 
@@ -260,7 +260,7 @@ def test_a_key_loses_a_scope_when_its_users_role_no_longer_allows_it(monkeypatch
 def test_scope_roles_match_the_dashboards_routes():
     """If a dashboard route's roles change, this map must follow (D-73)."""
     every = {Role.OPERATOR, Role.ANALYST, Role.ADMIN}
-    assert {scope: set(roles) for scope, roles in integrations.SCOPE_ROLES.items()} == {
+    assert {scope: set(roles) for scope, roles in integrations_auth.SCOPE_ROLES.items()} == {
         Scope.SEARCH: every, Scope.ANALYZE: every, Scope.ALERTS_READ: every, Scope.ALERTS_STREAM: every,
     }
 
