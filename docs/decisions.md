@@ -2129,3 +2129,12 @@ unchanged: FastMCP, a persistent session, three tools and one live alert stream,
 - **Outputs:** the analysis has no `captured_at` (the segments table does not store it, only Qdrant does); the alerts
   tool and the live resource answer `{alerts: [...]}`, not a bare list (MCP's structured output must be an object)
 
+**As built (OMNI-1505, 2026-12-20).**
+
+- **The test agent** is `services/mcp/agent/tc8_agent.py`, not under `scripts/` as CLAUDE.md puts measuring scripts:
+  the sprint's ownership rule keeps Cyrine's work inside `services/mcp/`. It uses FastMCP's stock client only
+- **NFR-6a is shown at the `Backend` interface** (`omnisight_mcp/backend.py`): the query service is swapped for an
+  in-memory fake that answers the same contract, and the unchanged TC-8 agent passes against it. Swapping the HTTP
+  service itself (a fake query API behind `QueryBackend`) was not built; the interface the MCP tools depend on is
+  `Backend`, so that is where the swap is shown
+

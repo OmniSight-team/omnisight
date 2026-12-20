@@ -37,6 +37,8 @@ are in `known-issues.md`; how the work went is in `context/`.
 | TC-5, complete (FR-5) | One run, a row per held-out window: accuracy (within-window AUC), lead time, false positives, and transfer to another setting (the transfer gain) | 1,199 windows (`results/tc5_heldout_windows.csv`), the served `pfm-v5a-s1-e14`: UCF-Crime 30 s within-window AUC 0.807, lead 20.9 s, 4.7% false positives; 60 s 0.763, 24.8 s, 8.0%; CCD 0.997, 2.74 s, 11.1%. Transfer gain on UCF-Crime: +0.427 (30 s), +0.123 (60 s) | **Done** (both halves) | 2026-12-11 | OMNI-1104 |
 | Settings on one service (OMNI-1107; FR-5) | Two replay cameras of different settings each raise their own alert from the running `pfm`; a sports camera raises none and shows "Search only, no forecasting" | Both replays at once: traffic (CCD `000284`) crash alert at **2.0 s** (event 4.6 s); surveillance (UCF-Crime `Shoplifting027`) crime alerts at **16 s, 19 s** (event 36 s), the same as OMNI-919. Sports camera (`cam04`, watch-only): **0 alerts**, the mark on the wall, the camera list and the form. `GET /metrics/sm5` through nginx: mean 0.6771 against 0.4022, +68.3%, passes | **Pass** (one run, two clips; sports has no vectors, see entry) | 2026-12-12 | OMNI-1107 |
 | Live alert to an agent (OMNI-1503; FR-8, D-73) | A new alert reaches a subscribed MCP agent in < 2 s; a revoked key is cut off at once; over 60 calls a minute refused | **Median 0.62-0.68 s, max 1.06 s** (20 synthetic alerts, 2 runs); stream ended **0.93 s** after revoking; 61st call in a row refused with the agreed answer | **Pass** (preliminary: one machine, synthetic alerts) | 2026-12-17 | OMNI-1503 |
+| TC-8 · All capabilities through MCP, with live alerts (OMNI-1505; FR-8, D-73) | A test agent using only a stock MCP client finds the three tools and the live resource with valid schemas, gets a well-formed answer from each, receives a synthetic alert over the live stream (< 2 s, D-73), and is stopped at once by revoking its key | **All 12 checks passed** (warm runs 3 and 4): 6 schemas valid, every answer valid against its tool's schema; **20 of 20 alerts** received, **median 0.640 s, max 1.105 s**; stream ended **0.92 s** after the revoke, next call `invalid or revoked key`. Runs 1-2, right after a Docker restart, failed only search (ai_workers still loading, K-26) | **Pass** (preliminary: one machine, synthetic alerts) | 2026-12-20 | OMNI-1505 |
+| NFR-6a · One service swapped behind its interface (OMNI-1505) | The query service replaced by a fake answering the same contract; the MCP tools unchanged; the same tests pass | The same TC-8 agent (`run_tc8`), unchanged, **passed all 12 checks** against the same MCP server with `FakeQueryService` (no database, model or index); the tools an agent sees have the **same fingerprint** (`fe8f0f86247398c7`) as on the stack; the 29 earlier MCP tests also run on fakes (33 pass) | **Pass** | 2026-12-20 | OMNI-1505 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
 | Lead-up windows (data for SM-2, SM-3, SM-4; no Phase A target) | Every timed event has its windows or a recorded reason; exported and hashed | UCF-Crime 680 positive per L (30 s, 60 s), 950 negative per L; 67% / 84% shortened; 54 events at 0 s, 216 untimed, 16 second intervals skipped. CCD 1,500 positive (3.0-4.9 s), 3,000 negative. SHA-256 recorded | **Derived** (D-24); hand check pending (OMNI-609) | 2026-10-09 | OMNI-607 |
@@ -3293,3 +3295,39 @@ and delivered (the poll's logged latency, median 29-31 ms).
 **Not covered:** alerts raised by the scorer itself (these are inserted into the table, which the stream reads, so
 from there on the path is the same); more than one agent subscribed; a stream held for longer than about a minute;
 `https://localhost` (K-45). One machine, 20 alerts: preliminary. TC-8's full run is OMNI-1505's.
+
+## OMNI-1505 · TC-8 with the test agent, and NFR-6a · 2026-12-20
+
+**TC-8.** The running stack on this laptop (`docker compose up -d`, CPU only; Docker had **3.7 GiB** of memory this
+day, see K-46), through nginx at `https://127.0.0.1/mcp` (K-45). The agent is `services/mcp/agent/tc8_agent.py`:
+FastMCP 4.2.9's stock client and the generic MCP calls only. The harness made a key with the four scopes through the
+API, inserted **10 synthetic alerts** per run into `alerts` (1.0-1.4 s apart, so not in step with the 1 s poll),
+revoked the key while the agent was subscribed, and removed the alerts at the end. Twelve checks per run: connect;
+the 3 tools and `alerts://live` listed; the 6 input and output schemas valid JSON Schema (Draft 2020-12); each tool's
+structured answer valid against its own output schema, and `alerts://live` against the alert list's schema; every
+alert notified and then found in the resource; max latency < 2 s; the stream ended < 2 s after the revoke; the next
+call refused.
+
+| Run | When | Result | Search | Live latency, median / max (s) | Stream ended after revoke |
+|---|---|---|---|---|---|
+| 1 | 18 s after the API was back from a Docker restart | 10 of 12 | refused: `the text encoder (ai_workers) is unreachable` (connection refused); analysis not tried | 0.854 / 1.292 | 0.61 s |
+| 2 | ai_workers reported healthy, models still loading | 10 of 12 | refused, the same (timed out after 43 s) | 1.002 / 1.778 | 0.26 s |
+| 3 | all models loaded | **12 of 12** | 3 moments in 31.6 s (first search, K-26) | **0.640 / 1.105** | 0.92 s |
+| 4 | warm | **12 of 12** | 3 moments in 0.32 s | **0.640 / 1.062** | 0.92 s |
+
+In every run all 10 alerts reached the agent and were in the resource it then read; the alerts tool and the live
+resource answered well-formed (0 real alerts in this database). The analysis (runs 3-4): segment 134, 50 frames
+around it, the forecast null with its note (no trained checkpoint on this laptop). Runs 1-2 are the K-26 warm-up,
+not the MCP side: the agent reported the query service's refusal word for word.
+
+**NFR-6a.** `services/mcp/tests/test_agent_swap.py`: the same `run_tc8`, unchanged, against the same `build_server`
+with the query service replaced by `FakeQueryService` (keys, scopes, revoke, search, analysis, alerts and the live
+poll from memory; no database, no model, no index), over Streamable HTTP on a local port, the server polling every
+0.1 s. **12 of 12 checks passed** (5 alerts). The tools an agent discovers (names, descriptions, both schemas) hash to
+`fe8f0f86247398c7` with the real `QueryBackend`, with the fake, and as listed by the running stack. A fake that drops
+one field from the search answer fails TC-8 at search (and analysis, not tried), so the checks are not a formality.
+`uv run --package omnisight-mcp pytest services/mcp/tests`: 33 passed.
+
+**Not covered:** alerts raised by the scorer itself (inserted into the table, as in OMNI-1503); more than one agent at
+once; an agent from another machine; `https://localhost` (K-45). The swap is at the MCP server's backend interface,
+not a second real implementation of the query service. One machine, 20 timed alerts from warm runs: preliminary.
