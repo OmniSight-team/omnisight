@@ -39,6 +39,8 @@ one is fixed, move it to the bottom with the date and the result that shows it.
 | K-41 | The flat-line check compares a float with 0.60 exactly (`flat <= FLAT_LINE_MAX`, `train_pfm.validation`), so a flat-line that is 0.60 in exact arithmetic can come out as `0.6000000000000001` and fail. Seen in OMNI-1102's dry run (the transfer arm, 4 validation videos, 2 epochs): no `best.pt`. On a full validation set an exact 0.60 is unlikely | Which epoch becomes `best.pt` (D-65, D-71), only at exactly 0.60 | OMNI-1102 | Before OMNI-1103 trains, if Ahmad wants it closed: compare with a small tolerance (a rule change, so a line in D-71 first) |
 | K-42 | On the 10% slice both SM-5 arms spend much of training scoring a window's far seconds above its close ones: validation within-window AUC 0.00-0.02 in scratch's first epochs, and 0.07-0.31 for transfer from epoch 30 on. The epoch rule then picks transfer's first epochs (4 on every seed). Probable cause, not verified: event windows are mostly cut short (73% of all train, 80% of the slice) and normal ones mostly not (29%), so a short sequence, as at a window's start, says "event" (the K-38 kind). Transfer's lift is in the within-window AUC only; per-window AUC, AP and pooled AUC favour scratch  **Held-out (OMNI-1104):** scratch's within-window AUC is 0.36-0.43, below chance, so SM-5's +68.3% is large partly because scratch is poor | How SM-5's lift is read (D-71), TC-5 | OMNI-1103 | OMNI-1104 reports every measure beside the lift; after the sprint, a run with sequence length taken out (e.g. equal-length windows) |
 | K-43 | Changing a camera's setting does not re-tag what is already stored: each clip vector keeps the setting it was encoded with (`embed_jobs`), and the scorer picks the footage's head from one stored vector's tag (`scorer.py`), so footage with vectors from before and after the change can be scored with the old head. The alert's setting on the page is worked out when it is read (the camera's current setting), so an older alert shows the new one | FR-5 after an admin edits a setting (OMNI-1106); the demo cameras are never edited | OMNI-1106 | When settings are edited on live cameras: store the setting on the alert when it is raised, and score by the newest vector's tag |
+| K-44 | No `.dockerignore`: every image build sends the whole repo to Docker, about 7 GB (`models/` 5.6 GB, `.venv` 1.6 GB), so one build takes over 10 minutes | Build time for every service built from the repo root; not the running system | OMNI-1502 | Any time: a `.dockerignore` (a shared file, so agreed with Ahmad first). `mcp` has its own since OMNI-1502 |
+| K-45 | Since a Docker Desktop restart, Python MCP clients on the host hang on `https://localhost/mcp`: `localhost` resolves to `::1` first and that connection never answers; `https://127.0.0.1/mcp` answers in 40 ms | Agents on this laptop (OMNI-1505's test agent, the demo) | OMNI-1503 | OMNI-1505: use `127.0.0.1`, or find why the IPv6 port stopped answering |
 
 ---
 
@@ -146,6 +148,30 @@ each burst restarts the read timeout; and the age a tile shows ("last frame 11 s
 from when the late frames *arrived*, not from when they were captured, so it understates how
 old the picture is. Both are the second fix candidate above (stamp frames by the stream's own
 time, or treat a worker that is not receiving for a read timeout as lost).
+
+## K-44 · Every image build sends about 7 GB to Docker
+
+2026-12-16, OMNI-1502: `docker compose up -d --build mcp` ran past 10 minutes, most of it sending the
+build context. Seven services build with `context: .` (the repo root), and the repo has no `.dockerignore`,
+so each build sends everything: `models/` 5.6 GB and `.venv` 1.6 GB, plus `.git` and `data/`. The
+Dockerfiles copy only `pyproject.toml`, `uv.lock` and `services/`; the models reach `ai_workers` through a
+volume (`./models/pretrained`), not the image. So nothing the images need would be lost.
+**Fix candidate:** a `.dockerignore` at the root listing `.venv`, `models`, `data`, `.git`, `docs` and
+`frontend` (the frontend builds from its own context). Not measured. It is a shared file outside slice 15,
+so Ahmad agrees first.
+**2026-12-16, OMNI-1502:** the `mcp` image has its own `services/mcp/Dockerfile.dockerignore` (Docker reads it only
+for that Dockerfile; inside slice 15's folder): its context went from about 7 GB to 2.45 MB and the build took about
+a minute. The other images are unchanged.
+
+## K-45 · `https://localhost/mcp` hangs from the host, `127.0.0.1` does not
+
+2026-12-17, OMNI-1503: after Docker Desktop was restarted, FastMCP's client on the host timed out connecting to
+`https://localhost/mcp` ("Timed out while waiting for response"), and nginx logged no request. `curl -v` showed
+`localhost` resolving to `::1` and `127.0.0.1` and the connection closing; the same POST to `https://127.0.0.1/mcp`
+answered 200 in 40 ms, and from inside the `mcp` container in 0.37 s. The browser and httpx calls to
+`https://localhost/api` kept working, so it seems to be the IPv6 connection only. Cause not found.
+**Fix candidates:** use `127.0.0.1` in the test agent (done for OMNI-1503's run); or find why Docker's `::1`
+forwarding stopped answering (another Docker restart may clear it).
 
 ## K-28 · One test file's placeholder login breaks every later RabbitMQ test
 

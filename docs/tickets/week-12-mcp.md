@@ -58,31 +58,31 @@ Board: OmniSight Phase B · Assignee: Cyrine
 
 ## OMNI-1502 · The MCP server and its three tools · Tue 15 Dec
 
-- [ ] `services/mcp/`: a FastMCP server, its own container (its block in `docker-compose.yml`, see the shared rules)
-- [ ] The three tools **wired to the real backend** (the query service's API), not stubs:
+- [x] `services/mcp/`: a FastMCP server, its own container (its block in `docker-compose.yml`, see the shared rules)
+- [x] The three tools **wired to the real backend** (the query service's API), not stubs:
   `search_video_semantics`, `analyze_temporal_action`, `get_predictive_alerts`
-- [ ] Every tool's schema valid against the MCP specification; well-formed responses and clear errors
-- [ ] Tests with a fake backend for speed, plus one run against the real stack
+- [x] Every tool's schema valid against the MCP specification; well-formed responses and clear errors
+- [x] Tests with a fake backend for speed, plus one run against the real stack
 
 ## OMNI-1503 · Live alerts, authorisation, logging, rate limits · Wed 16 Dec
 
-- [ ] **The live alert resource:** a new alert reaches a connected agent (a stream, or polling as the minimal form);
+- [x] **The live alert resource:** a new alert reaches a connected agent (a stream, or polling as the minimal form);
       a synthetic alert is used to measure how long it takes
-- [ ] **The same authorisation as the interface:** every call checks the key, its scopes and its user's role
+- [x] **The same authorisation as the interface:** every call checks the key, its scopes and its user's role
       [NFR-7]; an agent can never see what its user could not
-- [ ] **Every call logged** in `api_requests` (tool, short args summary, latency, status)
-- [ ] **Rate limiting** per key, so one integration cannot slow the product
-- [ ] Tests: wrong scope → refused; revoked key → refused at once; over the limit → refused with the agreed answer
+- [x] **Every call logged** in `api_requests` (tool, short args summary, latency, status)
+- [x] **Rate limiting** per key, so one integration cannot slow the product
+- [x] Tests: wrong scope → refused; revoked key → refused at once; over the limit → refused with the agreed answer
 
 ## OMNI-1504 · The Integrations page · Thu 17 Dec
 
-- [ ] **Integrations** page (admin): connected keys, **when each last called**, their scopes
-- [ ] **Create a key** (choose scopes; the key shown once, with a copy button) and **revoke** it
-- [ ] **Recent request log**, so unexpected use is visible
-- [ ] **Plain documentation** of the four capabilities (inputs, outputs, an example)
-- [ ] **A connection test** button that calls each capability with the key and shows the result, so setup can be
+- [x] **Integrations** page (admin): connected keys, **when each last called**, their scopes
+- [x] **Create a key** (choose scopes; the key shown once, with a copy button) and **revoke** it
+- [x] **Recent request log**, so unexpected use is visible
+- [x] **Plain documentation** of the four capabilities (inputs, outputs, an example)
+- [x] **A connection test** button that calls each capability with the key and shows the result, so setup can be
       confirmed without writing code
-- [ ] "Integrations" in the sidebar and `/nav` for admins (one entry, see the shared rules)
+- [x] "Integrations" in the sidebar and `/nav` for admins (one entry, see the shared rules)
 
 ## OMNI-1505 · The test agent, TC-8 and NFR-6a · Fri 18 Dec
 

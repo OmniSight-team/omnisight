@@ -2113,3 +2113,19 @@ unchanged: FastMCP, a persistent session, three tools and one live alert stream,
   only when it delivers alerts. Refused calls are logged too
 - **Not this week:** `get_incident_report` (next week, once Ahmad's reports exist)
 
+**As built (OMNI-1502, OMNI-1503, 2026-12-17).** Small differences from the above, none changing what an agent may do:
+
+- **Subscribing:** FastMCP 4.2.9 speaks MCP's 2026-07-28 protocol, where a client subscribes by opening a
+  `subscriptions/listen` stream (there is no `resources/subscribe`). The stream asks for `alerts://live`; the update
+  is still `notifications/resources/updated`. `services/mcp/omnisight_mcp/live.py` replaces the SDK's listen handler
+  to poll with the stream's own key; the key is checked when the stream opens, so a key without `alerts:stream` is
+  refused there
+- **The poll** is its own route, `/integrations/agent/alerts/live/poll?after=<id>`, logged as `alerts://live/poll`
+  (so the rate limit can leave it out). A refused poll is logged too (it is the one that ends a stream)
+- **Rate limit count:** calls refused by the limit itself (429) do not count, so a client that keeps trying gets back
+  in a minute after its last counted call; refused calls of other kinds (401, 403, 404, 422) count
+- **Log:** a refused call with a known key (revoked, or its user disabled) is logged under that key, so an admin sees
+  it is still in use; only an unknown key gives a row with no key
+- **Outputs:** the analysis has no `captured_at` (the segments table does not store it, only Qdrant does); the alerts
+  tool and the live resource answer `{alerts: [...]}`, not a bare list (MCP's structured output must be an object)
+

@@ -36,6 +36,7 @@ are in `known-issues.md`; how the work went is in `context/`.
 | TC-5, first half | Sliding windows on held-out UCF-Crime (30 s, 60 s) and CCD: top-3 and lead time per clip | 1,273 windows, one row each (`results/omni906_windows.csv`): UCF-Crime top-3 48.6% / 45.0%, lead 18.5 / 27.5 s; CCD top-3 100%, lead 3.44 s | **Done** (produced per clip) | 2026-11-27 | OMNI-906 |
 | TC-5, complete (FR-5) | One run, a row per held-out window: accuracy (within-window AUC), lead time, false positives, and transfer to another setting (the transfer gain) | 1,199 windows (`results/tc5_heldout_windows.csv`), the served `pfm-v5a-s1-e14`: UCF-Crime 30 s within-window AUC 0.807, lead 20.9 s, 4.7% false positives; 60 s 0.763, 24.8 s, 8.0%; CCD 0.997, 2.74 s, 11.1%. Transfer gain on UCF-Crime: +0.427 (30 s), +0.123 (60 s) | **Done** (both halves) | 2026-12-11 | OMNI-1104 |
 | Settings on one service (OMNI-1107; FR-5) | Two replay cameras of different settings each raise their own alert from the running `pfm`; a sports camera raises none and shows "Search only, no forecasting" | Both replays at once: traffic (CCD `000284`) crash alert at **2.0 s** (event 4.6 s); surveillance (UCF-Crime `Shoplifting027`) crime alerts at **16 s, 19 s** (event 36 s), the same as OMNI-919. Sports camera (`cam04`, watch-only): **0 alerts**, the mark on the wall, the camera list and the form. `GET /metrics/sm5` through nginx: mean 0.6771 against 0.4022, +68.3%, passes | **Pass** (one run, two clips; sports has no vectors, see entry) | 2026-12-12 | OMNI-1107 |
+| Live alert to an agent (OMNI-1503; FR-8, D-73) | A new alert reaches a subscribed MCP agent in < 2 s; a revoked key is cut off at once; over 60 calls a minute refused | **Median 0.62-0.68 s, max 1.06 s** (20 synthetic alerts, 2 runs); stream ended **0.93 s** after revoking; 61st call in a row refused with the agreed answer | **Pass** (preliminary: one machine, synthetic alerts) | 2026-12-17 | OMNI-1503 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
 | Lead-up windows (data for SM-2, SM-3, SM-4; no Phase A target) | Every timed event has its windows or a recorded reason; exported and hashed | UCF-Crime 680 positive per L (30 s, 60 s), 950 negative per L; 67% / 84% shortened; 54 events at 0 s, 216 untimed, 16 second intervals skipped. CCD 1,500 positive (3.0-4.9 s), 3,000 negative. SHA-256 recorded | **Derived** (D-24); hand check pending (OMNI-609) | 2026-10-09 | OMNI-607 |
@@ -3263,3 +3264,32 @@ the only difference:
 its zero is "nothing a forecaster could score, and no registry entry", not sports footage scored and refused; the
 refusal itself is the pfm tests' (`serving("sports")` is None, the scorer raises nothing for sports footage). Its
 picture is a surveillance loop labelled sports. One run, two clips, one machine: preliminary.
+
+## OMNI-1503 · Live alerts to an MCP agent, revoke and rate limit · 2026-12-17
+
+The running stack on this laptop (`docker compose up -d`, CPU only), with the `mcp` service, through nginx at
+`https://127.0.0.1/mcp` (not `localhost`, K-45). The client is FastMCP 4.2.9's, on the host, with a key of all four
+scopes made through the API. While it held a `subscriptions/listen` stream for `alerts://live`, a script inserted
+**10 synthetic alerts** into `alerts` (a model alert on a real video and segment), 1.0-1.7 s apart so they do not fall
+in step with the 1 s poll, and timed each from the insert's commit to the client receiving the update notification.
+After each, the client read `alerts://live` and found the new alert. Two runs, the second after the final code.
+
+| Run | Latency per alert (s) | Median | Max |
+|---|---|---|---|
+| 1 | 0.951, 0.648, 0.281, 0.998, 0.678, 0.220, 1.042, 0.686, 0.343, 0.917 | 0.682 | 1.042 |
+| 2 | 0.693, 0.569, 0.292, 1.056, 0.650, 0.256, 1.018, 0.589, 0.310, 1.020 | 0.620 | 1.056 |
+
+The spread is the poll: an alert waits up to one interval (1 s) for the next poll, then about 30 ms to be fetched
+and delivered (the poll's logged latency, median 29-31 ms).
+
+- **Revoke while subscribed:** the key revoked through the API (`DELETE /integrations/keys/{id}`); the stream ended
+  **0.93 s** later (both runs), and the next tool call answered `invalid or revoked key`. Both refusals are in the log
+  under that key (401)
+- **Rate limit:** a fresh key with `alerts:read`, 61 `get_predictive_alerts` calls in a row (about 5 s): 60 answered,
+  the 61st `rate limit: 60 calls per minute; retry in 55 s` (56 s in run 1). The log: 60 rows 200, 1 row 429
+- **Log:** every call of the run is in `api_requests` with its tool, arguments (`after=12`, `query="a person
+  walking" k=3`), latency and status; the stream's polls only where they delivered (10 rows)
+
+**Not covered:** alerts raised by the scorer itself (these are inserted into the table, which the stream reads, so
+from there on the path is the same); more than one agent subscribed; a stream held for longer than about a minute;
+`https://localhost` (K-45). One machine, 20 alerts: preliminary. TC-8's full run is OMNI-1505's.

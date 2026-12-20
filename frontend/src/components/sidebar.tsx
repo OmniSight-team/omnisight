@@ -20,6 +20,10 @@ const WATCH = ["/", "/live", "/alerts", "/search", "/videos"];
 const UNREAD_MS = 2_000;
 const SET_UP = ["/cameras", "/datasets"];
 
+// Slice 15 · Integrations, Cyrine (OMNI-1504): built, and listed under Set up (admins only, from `GET /nav`).
+BUILT_ROUTES.add("/integrations");
+SET_UP.push("/integrations");
+
 const LABELS: Record<string, string> = {
   "/": "Dashboard",
   "/live": "Live monitoring",
