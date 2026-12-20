@@ -86,16 +86,16 @@ Board: OmniSight Phase B · Assignee: Cyrine
 
 ## OMNI-1505 · The test agent, TC-8 and NFR-6a · Fri 18 Dec
 
-- [ ] **A test agent** (a small script using an MCP client) that connects with a scoped key and exercises all four
+- [x] **A test agent** (a small script using an MCP client) that connects with a scoped key and exercises all four
       capabilities end to end, with no custom integration code
-- [ ] **TC-8:** all four capabilities discoverable with valid schemas and well-formed responses; a **synthetic alert
+- [x] **TC-8:** all four capabilities discoverable with valid schemas and well-formed responses; a **synthetic alert
       reaches the agent** over the live stream, its latency recorded; revoking the key stops the agent at once
-- [ ] **NFR-6a:** one service swapped behind its interface (for example the search backend replaced by a fake that
+- [x] **NFR-6a:** one service swapped behind its interface (for example the search backend replaced by a fake that
       answers the same contract) with the MCP tools unchanged, shown by the same tests passing
-- [ ] `results.md`: TC-8 and NFR-6a rows, the latency of the live alert
+- [x] `results.md`: TC-8 and NFR-6a rows, the latency of the live alert
 
 ## OMNI-1506 · Docs and merge · Sat 19 Dec
 
-- [ ] `requirements-tracker.md`: FR-8, NFR-6a, NFR-7 (integrations), TC-8
-- [ ] `docs/architecture/`: the MCP service, keys and scopes
+- [x] `requirements-tracker.md`: FR-8, NFR-6a, NFR-7 (integrations), TC-8
+- [x] `docs/architecture/`: the MCP service, keys and scopes
 - [ ] Cyrine's branch is merged **first** on Saturday; `uv run pytest` passes

@@ -310,3 +310,94 @@ is the intended answer. Two changes came from her test:
 - The result lines were hard to read ("a person walking 3 ms"). Each now says what happened in a sentence ("found 3
   matching moments for \"a person walking\"", "listed 0 alerts", "key lacks scope ..."), and the time is shown as
   "took N ms". `eslint` (0 errors, the same one warning) and `tsc` (no errors) were run again after the change
+
+## OMNI-1505 · The test agent, TC-8 and NFR-6a
+
+### Why this ticket exists
+
+TC-8 asks that an outside AI agent can reach every capability through MCP, including the live alerts, with no custom
+integration code, and that revoking its key stops it (FR-8). NFR-6a asks that each major part can be replaced on its
+own; here: a service swapped behind its interface with the MCP tools unchanged.
+
+### What was done
+
+- **`services/mcp/agent/tc8_agent.py`**, the test agent. It uses only FastMCP's stock client and generic MCP calls
+  (list tools and resources, call a tool, read a resource, `listen`). `run_tc8(url, key, raise_alert, revoke)` runs
+  twelve checks and returns a report:
+  - discovery, with every input and output schema checked as JSON Schema (Draft 2020-12);
+  - each tool's structured answer validated against its own output schema, and `alerts://live` against the alert
+    list's;
+  - synthetic alerts over the subscription, timed from commit to notification and then found in the resource;
+  - revoke while subscribed: how fast the stream ends, and the next call's refusal.
+
+  Run as a script, it is the harness for the stack: it signs in as the seeded admin from `.env`, makes a key with the
+  four scopes, inserts the alerts into Postgres, revokes the key and removes the alerts. It uses `127.0.0.1` (K-45).
+  It also prints a fingerprint of the tools an agent sees
+- **`services/mcp/tests/test_agent_swap.py`** (NFR-6a): `FakeQueryService` is a second implementation of the
+  `Backend` interface:
+  - keys, scopes and revoke; search, analysis, alerts and the live poll, all from memory;
+  - nothing shared with the query service.
+
+  The tests:
+  - the same `run_tc8` passes all twelve checks against `build_server(fake)` over Streamable HTTP;
+  - the tools' fingerprint is the same with the real `QueryBackend` and with the fake;
+  - a fake that breaks the search contract fails TC-8 by name;
+  - the fake still decides scopes (a key without `alerts:stream` cannot subscribe).
+- The agent's home is `services/mcp/agent/`, not `scripts/` (ownership rule); written in D-73's as-built note with
+  where NFR-6a's swap is made
+
+### Verification performed
+
+- `uv run --package omnisight-mcp pytest services/mcp/tests`: 33 passed (4 new); `ruff check services/mcp`: clean
+- **TC-8 on the running stack, four runs** (`docs/results.md`, OMNI-1505):
+  - Runs 1 and 2 (right after Docker had to be started again) failed only search, with
+    `the text encoder (ai_workers) is unreachable`, while ai_workers was still loading its models (K-26).
+  - Runs 3 and 4 passed **12 of 12**: live latency median 0.640 s, max 1.105 s over 20 alerts; the stream ended
+    0.92 s after the revoke, and the next call was refused with `invalid or revoked key`.
+  - In all four runs, every alert arrived.
+- The fingerprint printed by the stack run (`fe8f0f86247398c7`) equals the fake-backed server's
+- The 40 synthetic alerts were removed by the harness; the 4 test keys are revoked
+
+### Not verified
+
+- An agent on another machine, or two at once; alerts raised by the scorer itself (inserted, as in OMNI-1503)
+- A second real implementation of the query service: the swap is at the `Backend` interface, with a fake
+
+### Result
+
+TC-8 passes on the stack (preliminary: one machine, synthetic alerts) and NFR-6a passes. Docker Desktop stopped
+again during the ticket and came back with 3.7 GiB of memory instead of 7.6 GiB (K-46).
+
+## OMNI-1506 · Docs and merge
+
+### Why this ticket exists
+
+The slice ends with its record in the shared documents (the requirements tracker, the architecture diagram) and the
+branch merged into `main` before Ahmad's, so his merge brings in a `main` that already has slice 15.
+
+### What was done
+
+- **`requirements-tracker.md`:** FR-8, NFR-6a and TC-8 filled in (Pass; TC-8 preliminary); NFR-7's row extended with
+  sprint 12's agent routes and MCP tools, its earlier text kept
+- **`docs/architecture/slice-15-mcp.md`:** the agent, nginx's `/mcp`, the MCP service's tools, resource and listen
+  stream behind the `Backend` interface, the query service's `agent_call` checks (key, scope and role, rate limit,
+  log), the admin's key routes, and the two tables; then what to know when reading it
+- **Merge check:** `origin/main` has not moved since `slice-15-mcp` was branched (`a23fc38` is in the branch), so
+  the merge is a fast-forward and the merged `main` is this branch. The full suite was run on it before merging
+
+### Verification performed
+
+- `uv run pytest` (Postgres up), the whole repository on `slice-15-mcp` with OMNI-1505 and 1506's changes: **981
+  passed, 18 skipped, 4 failed** in 6 min 32 s. The 4 are `services/ingestion/tests/test_playback.py` (OMNI-308),
+  each `FileNotFoundError` from starting `ffmpeg`, which this laptop does not have; recorded as K-47. Every slice-15
+  test passed (query integrations 68, MCP 33)
+- `git merge-base --is-ancestor origin/main HEAD`: true
+
+### Not verified
+
+- The merge itself: Cyrine and Ahmad run it (pull request, Ahmad merges)
+- The 4 playback tests on a machine with ffmpeg
+
+### Result
+
+Docs done. The merge box is ticked once Ahmad has merged `slice-15-mcp` into `main`, before `slice-13-reports`.

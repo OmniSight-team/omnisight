@@ -41,6 +41,8 @@ one is fixed, move it to the bottom with the date and the result that shows it.
 | K-43 | Changing a camera's setting does not re-tag what is already stored: each clip vector keeps the setting it was encoded with (`embed_jobs`), and the scorer picks the footage's head from one stored vector's tag (`scorer.py`), so footage with vectors from before and after the change can be scored with the old head. The alert's setting on the page is worked out when it is read (the camera's current setting), so an older alert shows the new one | FR-5 after an admin edits a setting (OMNI-1106); the demo cameras are never edited | OMNI-1106 | When settings are edited on live cameras: store the setting on the alert when it is raised, and score by the newest vector's tag |
 | K-44 | No `.dockerignore`: every image build sends the whole repo to Docker, about 7 GB (`models/` 5.6 GB, `.venv` 1.6 GB), so one build takes over 10 minutes | Build time for every service built from the repo root; not the running system | OMNI-1502 | Any time: a `.dockerignore` (a shared file, so agreed with Ahmad first). `mcp` has its own since OMNI-1502 |
 | K-45 | Since a Docker Desktop restart, Python MCP clients on the host hang on `https://localhost/mcp`: `localhost` resolves to `::1` first and that connection never answers; `https://127.0.0.1/mcp` answers in 40 ms | Agents on this laptop (OMNI-1505's test agent, the demo) | OMNI-1503 | OMNI-1505: use `127.0.0.1`, or find why the IPv6 port stopped answering |
+| K-46 | Docker Desktop on this laptop stopped or hung by itself four times between 16 and 20 Dec (the engine's pipe gone, or `docker ps` not answering); after the restart on 20 Dec it had **3.7 GiB** of memory, not the 7.6 GiB in CLAUDE.md, and ai_workers took about 4 minutes to load its models | Every measurement on the stack (the machine's stated conditions), and a lost run when it stops | OMNI-1503 | Ahmad and Cyrine: check Docker Desktop's resource settings (memory) before the next measured run; record the memory in each entry until then |
+| K-47 | On Cyrine's laptop `uv run pytest` has 4 failures, all in `services/ingestion/tests/test_playback.py`: the tests call `ffmpeg`, which is not installed on this Windows machine (`FileNotFoundError`). 981 others pass | None on the running system (ffmpeg is in the ingestion image); the "pytest passes" check on this laptop | OMNI-1506 | Install ffmpeg on the laptop (on the PATH), or have those tests skip when it is missing (ingestion's tests, not slice 15's) |
 
 ---
 
@@ -172,6 +174,20 @@ answered 200 in 40 ms, and from inside the `mcp` container in 0.37 s. The browse
 `https://localhost/api` kept working, so it seems to be the IPv6 connection only. Cause not found.
 **Fix candidates:** use `127.0.0.1` in the test agent (done for OMNI-1503's run); or find why Docker's `::1`
 forwarding stopped answering (another Docker restart may clear it).
+
+## K-46 · Docker Desktop stops by itself, and came back with less memory
+
+2026-12-16 to 2026-12-20 (OMNI-1502 to OMNI-1505): four times the engine either stopped (`docker ps`: "cannot find
+the file specified" for `dockerDesktopLinuxEngine`) or hung (`docker ps` gave nothing within 20 s); each time Docker
+Desktop was started again and the stack came back by itself. After the restart on 20 Dec, `docker info` gave
+`MemTotal` 3,996,778,496 bytes (3.7 GiB) and 8 CPUs; CLAUDE.md records 7.6 GiB. ai_workers then used 1.8 GiB at
+rest, warmed the frame encoder for 122 s and loaded the box detector in 110 s, and the first two TC-8 runs failed
+their search while it loaded (`docs/results.md`, OMNI-1505). No `.wslconfig` in the user folder. Cause not found;
+Docker Desktop's settings were not changed (they are the user's).
+
+## K-47 · The playback tests fail on a machine without ffmpeg
+
+2026-12-20, OMNI-1506: the full suite on `slice-15-mcp` (which is also what `main` becomes when it is merged, a fast-forward): 981 passed, 18 skipped, 4 failed in 6 min 32 s. All 4 are `test_playback.py` (OMNI-308: H.264 copy, no part file left, a rerun overwrites), each with `FileNotFoundError: [WinError 2]` from starting `ffmpeg`; `which ffmpeg` finds nothing on this laptop. Not run inside the ingestion container (it has ffmpeg) because its image has no pytest. The same 4 failed earlier in the sprint.
 
 ## K-28 · One test file's placeholder login breaks every later RabbitMQ test
 
