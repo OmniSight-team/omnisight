@@ -65,11 +65,11 @@ unfinished. If a day runs over, the rest moves to **Sun 27 Dec**, not later.
 
 ## OMNI-1403 · Edit, finalise, PDF · Wed 23 Dec
 
-- [ ] Report page: **Edit** (text only), **Save**, **Finalise**; after finalising, no more edits; `finalised_at` and
+- [x] Report page: **Edit** (text only), **Save**, **Finalise**; after finalising, no more edits; `finalised_at` and
       who finalised it stored
-- [ ] **Download PDF:** headline, opening line, timeline with times and cameras, evidence thumbnails with their
+- [x] **Download PDF:** headline, opening line, timeline with times and cameras, evidence thumbnails with their
       citation ids, alert details, model and time generated, and "edited by …" when edited
-- [ ] Roles: operators and admins edit and finalise; viewers only read and download
+- [x] Roles: operators and admins edit and finalise; viewers only read and download
 - [ ] **Push the branch tonight**
 
 ## OMNI-1404 · WTS: a small multi-camera set · Thu 24 Dec

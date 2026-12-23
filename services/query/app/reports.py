@@ -2,9 +2,9 @@
 
 A report is asked for on a **confirmed** alert and written in the background by `reporter`, which
 moves its status `queued` -> `gathering_evidence` -> `writing` -> `done` (or `failed`, with the
-reason). This router only records the request and reads what `reporter` wrote. Generating and
-reading are for operators and analysts, the reviewing roles that confirm alerts (NFR-7; Phase A's
-use case "Generate Forensic Dossier" is theirs).
+reason). This router only records the request and reads what `reporter` wrote. Generating, editing
+and finalising are for operators and analysts, the reviewing roles that confirm alerts (NFR-7; Phase
+A's use case "Generate Forensic Dossier" is theirs); admins read and download only (D-75).
 
 Asking twice for the same alert does not start a second generation: while one is running, or once
 one is done, the existing report is returned (200). After a failure a new one is queued (202).
@@ -14,16 +14,21 @@ the second; a camera keeps frames, not a recording (K-29), so a camera citation 
 camera's stored frames around it. The frames are served here, with this router's roles, and only
 those near a frame the report cites. Footage that is gone (pruned, deleted file) is reported as not
 available, never as an error.
+
+A finished report can be edited, text only, and then finalised (OMNI-1403, D-75): the model's text
+stays as it was and the edit is stored beside it, each sentence checked as the model's are; a
+finalised report is read-only. `GET /reports/{id}/pdf` makes the PDF from the same data.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
 from omnisight_common import AlertStatus, Role
-from omnisight_common.reports import ReportStatus
-from pydantic import BaseModel, ValidationError
+from omnisight_common.reports import ReportStatus, ground, ground_headline
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, aliased
 
@@ -36,11 +41,19 @@ from app.videos import _thumb_url, _video_url
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 REPORTERS = (Role.OPERATOR, Role.ANALYST)
+# Who may read and download a report (D-75): the reporters, and admins read-only.
+READERS = (Role.OPERATOR, Role.ANALYST, Role.ADMIN)
 ALERT_NOT_FOUND_MESSAGE = "alert not found"
 NOT_CONFIRMED_MESSAGE = "only a confirmed alert gets a report"
 REPORT_NOT_FOUND_MESSAGE = "report not found"
 CITATION_NOT_FOUND_MESSAGE = "citation not found"
 FOOTAGE_GONE_MESSAGE = "footage not available"
+NOT_DONE_MESSAGE = "only a finished report can be edited or finalised"
+NO_PDF_MESSAGE = "only a finished report has a PDF"
+FINALISED_MESSAGE = "this report is finalised: it can no longer be edited"
+TIMELINE_MESSAGE = "an edit keeps the timeline's entries: one text for each"
+# The longest text one field of an edit may hold.
+MAX_EDIT_CHARS = 4_000
 MAX_LIMIT = 500
 # How far either side of a cited frame its footage can be stepped through (OMNI-1401).
 AROUND_S = 5.0
@@ -62,6 +75,8 @@ class CheckedSentence(BaseModel):
     text: str
     citation_ids: list[str]
     grounded: bool
+    # The headline "Unclear from the evidence": it claims nothing, so it needs no citation (D-75).
+    claims_nothing: bool = False
 
 
 class TimelineItem(BaseModel):
@@ -114,6 +129,24 @@ class ReportSummary(BaseModel):
     headline: str | None = None
 
 
+class Edited(BaseModel):
+    """An operator's edit (OMNI-1403), each sentence checked as the model's are."""
+
+    headline: list[CheckedSentence]
+    opening: list[CheckedSentence]
+    timeline: list[TimelineItem]
+
+
+class EditIn(BaseModel):
+    """The edited text: the headline (None on a report that has none), the opening line, and one text for each of
+    the model's timeline entries, in their order (an empty one drops the line). Citations are typed as in the
+    model's text, ids in brackets: "A car stops. [C3@14:05:02]"."""
+
+    headline: str | None = Field(None, max_length=MAX_EDIT_CHARS)
+    opening: str = Field(min_length=1, max_length=MAX_EDIT_CHARS)
+    timeline: list[str] = Field(max_length=200)
+
+
 class ReportOut(ReportSummary):
     narrative: str | None
     timeline: list[TimelineItem]
@@ -124,6 +157,11 @@ class ReportOut(ReportSummary):
     # How it was made (D-74): the evidence's query, window and weights, the model, its revision, the GPU, the
     # times, the opening sentence's check and the grounding summary.
     generation: dict | None
+    # OMNI-1403: the edit beside the model's text (None if never edited), who edited it last and when; who finalised.
+    edited: Edited | None = None
+    edited_by_email: str | None = None
+    edited_at: datetime | None = None
+    finalised_by_email: str | None = None
 
 
 Asker = aliased(User)
@@ -144,8 +182,15 @@ def _summary_fields(row) -> dict:
     return {
         "id": r.id, "alert_id": r.alert_id, "status": r.status, "event_type": event_type, "camera_id": camera_id,
         "camera_name": camera_name, "video_id": video_id, "video_name": video_name, "generated_by_email": asker,
-        "created_at": r.created_at, "finished_at": r.finished_at, "headline": r.headline,
+        "created_at": r.created_at, "finished_at": r.finished_at, "headline": _headline(r),
     }
+
+
+def _headline(r: Report) -> str | None:
+    """The headline as it reads now: the edited one if the report was edited (OMNI-1403), else the model's."""
+    if r.edited is not None:
+        return " ".join(s["text"] for s in r.edited.get("headline") or []) or None
+    return r.headline
 
 
 def _timeline(raw) -> list[TimelineItem]:
@@ -245,7 +290,7 @@ def list_reports(
     status_: ReportStatus | None = Query(None, alias="status"),
     limit: int = Query(100, ge=1, le=MAX_LIMIT),
     db: Session = Depends(get_db),
-    _user: User = Depends(require_role(*REPORTERS)),
+    _user: User = Depends(require_role(*READERS)),
 ) -> list[ReportSummary]:
     """Every report, newest first; `from` and `to` bound when it was asked for, `camera_id` / `video_id` its
     alert's footage."""
@@ -263,24 +308,92 @@ def list_reports(
 
 @router.get("/{report_id}", response_model=ReportOut)
 def get_report(
-    report_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role(*REPORTERS))
+    report_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role(*READERS))
 ) -> ReportOut:
     """The report as it stands: while it runs, only its status; once done, the narrative, the timeline and the
     evidence frames each sentence cites; once failed, why."""
     row = db.execute(_summary_query().where(Report.id == report_id)).first()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=REPORT_NOT_FOUND_MESSAGE)
+    return _report_out(db, row)
+
+
+def _email(db: Session, user_id: int | None) -> str | None:
+    user = db.get(User, user_id) if user_id is not None else None
+    return user.email if user else None
+
+
+def _report_out(db: Session, row) -> ReportOut:
     report = row[0]
     return ReportOut(
         **_summary_fields(row), narrative=report.narrative, timeline=_timeline(report.timeline),
         citations=_citations(db, report.id), error=report.error, model=report.model,
         finalised_at=report.finalised_at, generation=report.generation,
+        edited=Edited.model_validate(report.edited) if report.edited else None,
+        edited_by_email=_email(db, report.edited_by), edited_at=report.edited_at,
+        finalised_by_email=_email(db, report.finalised_by),
     )
+
+
+def _for_change(db: Session, report_id: int) -> Report:
+    """The report, locked, if it can still change: done and not finalised."""
+    report = db.execute(select(Report).where(Report.id == report_id).with_for_update()).scalar_one_or_none()
+    if report is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=REPORT_NOT_FOUND_MESSAGE)
+    if report.status != ReportStatus.DONE:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NOT_DONE_MESSAGE)
+    if report.finalised_at is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=FINALISED_MESSAGE)
+    return report
+
+
+def _reread(db: Session, report_id: int) -> ReportOut:
+    return _report_out(db, db.execute(_summary_query().where(Report.id == report_id)).first())
+
+
+@router.put("/{report_id}/edit", response_model=ReportOut)
+def edit_report(
+    report_id: int, payload: EditIn, db: Session = Depends(get_db), user: User = Depends(require_role(*REPORTERS))
+) -> ReportOut:
+    """Save an edit of the text (OMNI-1403, D-75), replacing an earlier edit; the model's text is kept as it was.
+    Every sentence is checked as the model's are: one with no id, or an id not in the evidence, is "not cited".
+    409 once finalised, or before the report is done; 422 if the timeline's entries are not one text each."""
+    report = _for_change(db, report_id)
+    model_timeline = _timeline(report.timeline)
+    if len(payload.timeline) != len(model_timeline):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=TIMELINE_MESSAGE)
+    known = set(db.scalars(select(ReportCitation.cite_id).where(ReportCitation.report_id == report_id)).all())
+    timeline = []
+    for item, text in zip(model_timeline, payload.timeline, strict=True):
+        checked = ground(text.strip(), known)
+        ids = list(dict.fromkeys(i for c in checked for i in c["citation_ids"] if i in known))
+        timeline.append({"t": item.t, "text": text.strip(), "citation_ids": ids, "sentences": checked})
+    headline = (payload.headline or "").strip()
+    report.edited = {
+        "headline": ground_headline(headline, known) if headline else [],
+        "opening": ground(payload.opening.strip(), known),
+        "timeline": timeline,
+    }
+    report.edited_by, report.edited_at = user.id, datetime.now(UTC)
+    db.commit()
+    return _reread(db, report_id)
+
+
+@router.post("/{report_id}/finalise", response_model=ReportOut)
+def finalise_report(
+    report_id: int, db: Session = Depends(get_db), user: User = Depends(require_role(*REPORTERS))
+) -> ReportOut:
+    """Finalise a finished report, edited or not (OMNI-1403, D-75): from now on it is read-only. 409 if it is not
+    done or already finalised."""
+    report = _for_change(db, report_id)
+    report.finalised_at, report.finalised_by = datetime.now(UTC), user.id
+    db.commit()
+    return _reread(db, report_id)
 
 
 @router.get("/{report_id}/citations/{cite_id}/around", response_model=list[AroundFrame])
 def citation_around(
-    report_id: int, cite_id: str, db: Session = Depends(get_db), _user: User = Depends(require_role(*REPORTERS))
+    report_id: int, cite_id: str, db: Session = Depends(get_db), _user: User = Depends(require_role(*READERS))
 ) -> list[AroundFrame]:
     """The stored frames of a citation's footage from `AROUND_S` before it to `AROUND_S` after, oldest first, each
     still on disk (OMNI-1401). How a camera citation is "played": a camera keeps frames, not a recording (K-29).
@@ -307,7 +420,7 @@ def citation_around(
     "/{report_id}/frames/{segment_id}", response_class=FileResponse, responses={200: {"content": {"image/jpeg": {}}}}
 )
 def report_frame(
-    report_id: int, segment_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role(*REPORTERS))
+    report_id: int, segment_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role(*READERS))
 ) -> FileResponse:
     """One stored frame at full size, with this router's roles (OMNI-1401): only a frame of the report's footage
     within `AROUND_S` of a frame it cites, so a report opens no more footage than its evidence. 404 "footage not
@@ -321,3 +434,27 @@ def report_frame(
     if segment is None or not _stored(segment.frame_path, settings.frames_path):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=FOOTAGE_GONE_MESSAGE)
     return FileResponse(segment.frame_path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.get("/{report_id}/pdf", response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
+def report_pdf(
+    report_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role(*READERS))
+) -> Response:
+    """The report as a PDF (OMNI-1403, D-75), made now from the data `GET /reports/{id}` returns: the edited text if
+    there is one. 409 before the report is done."""
+    from app.report_pdf import build  # ReportLab is loaded only when a PDF is asked for
+
+    row = db.execute(_summary_query().where(Report.id == report_id)).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=REPORT_NOT_FOUND_MESSAGE)
+    if row[0].status != ReportStatus.DONE:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NO_PDF_MESSAGE)
+    report = _report_out(db, row)
+    thumbs = dict(db.execute(
+        select(ReportCitation.cite_id, Segment.thumb_path)
+        .outerjoin(Segment, Segment.id == ReportCitation.segment_id)
+        .where(ReportCitation.report_id == report_id)
+    ).all())
+    pdf = build(report, db.get(Alert, report.alert_id), thumbs, settings.thumbs_path, ZoneInfo(settings.report_timezone))
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="incident-report-{report_id}.pdf"'})

@@ -14,7 +14,10 @@ import {
   getReport,
 } from "@/lib/api-client";
 
+import { useAuth } from "@/lib/auth-context";
+
 import { CitationViewer } from "../citation-viewer";
+import { ReportActions, ReportEditor } from "../report-actions";
 import { BUTTON, PAGE, PRIMARY, RUNNING, StatusPill, eventName, exact, footageName, moment } from "../shared";
 
 // One incident report (OMNI-1305, FR-7, D-74). While it runs: the step it is on, refreshed every 2 s. Once
@@ -22,9 +25,12 @@ import { BUTTON, PAGE, PRIMARY, RUNNING, StatusPill, eventName, exact, footageNa
 // check flagged shown as "not cited" (never as fact); the evidence gallery; the footage and the window; how it
 // was made. A report the fake backend wrote says so at the top. Once failed: why, and a way to try again.
 // OMNI-1401: every citation, in a sentence or in the evidence, opens the footage at that moment beside the
-// cited frame (`CitationViewer`).
+// cited frame (`CitationViewer`). OMNI-1403: operators and analysts edit the text and finalise it; everyone who
+// reads it downloads the PDF (`ReportActions`). An edited report shows the edit, with the model's text a click away.
 
 const REFRESH_MS = 2_000;
+// Who may edit and finalise (D-75); admins read and download only.
+const EDITORS = new Set(["operator", "analyst"]);
 
 const STEPS: { status: ReportStatus; label: string }[] = [
   { status: "queued", label: "Waiting for the reporter" },
@@ -176,9 +182,19 @@ function Evidence({ citation, onOpen }: { citation: ReportCitation; onOpen: Open
   );
 }
 
-function Done({ report }: { report: Report }) {
+function Done({
+  report,
+  canEdit,
+  onChanged,
+}: {
+  report: Report;
+  canEdit: boolean;
+  onChanged: (report: Report) => void;
+}) {
   const known = new Set(report.citations.map((c) => c.id));
   const [opened, setOpened] = useState<ReportCitation | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [showOriginal, setShowOriginal] = useState(false);
   const onOpen: OpenCitation = (id) => setOpened(report.citations.find((c) => c.id === id) ?? null);
   const g = report.generation ?? {};
   const ev = g.evidence ?? {};
@@ -186,9 +202,16 @@ function Done({ report }: { report: Report }) {
   const onVideo = ev.footage ? ev.footage.startsWith("video:") : report.video_id !== null;
   const video = report.citations.find((c) => c.video_id !== null);
   const footage = onVideo && video ? (video.video ?? `Video ${video.video_id}`) : footageName(report);
-  const opening = g.opening ?? [];
-  const headline = g.headline ?? [];
-  const grounding = g.grounding;
+  // The edit when there is one (OMNI-1403), else the model's text.
+  const edit = report.edited && !showOriginal ? report.edited : null;
+  const opening = edit ? edit.opening : (g.opening ?? []);
+  const headline = edit ? edit.headline : (g.headline ?? []);
+  const timeline = edit ? edit.timeline.filter((item) => item.text) : report.timeline;
+  // The grounding of the text shown: an edit's sentences are checked as the model's are (OMNI-1403).
+  const editChecked = edit ? [...edit.headline, ...edit.opening, ...edit.timeline.flatMap((e) => e.sentences)] : null;
+  const grounding = editChecked
+    ? { sentences: editChecked.length, flagged: editChecked.filter((s) => !s.grounded).length }
+    : g.grounding;
   const fake = report.model === "fake" || g.backend === "fake";
   const window =
     ev.alert_timestamp_s !== undefined && ev.R_s !== undefined
@@ -221,7 +244,7 @@ function Done({ report }: { report: Report }) {
         )}
         {grounding && (
           <>
-            <dt className="text-ns-muted">Grounding</dt>
+            <dt className="text-ns-muted">{edit ? "Grounding (edit)" : "Grounding"}</dt>
             <dd className={grounding.flagged > 0 ? "text-ns-attention" : undefined}>
               {grounding.flagged === 0
                 ? `Every sentence (${grounding.sentences}) cites the evidence`
@@ -231,7 +254,32 @@ function Done({ report }: { report: Report }) {
         )}
       </dl>
 
-      {headline.length > 0 && (
+      <ReportActions
+        report={report}
+        canEdit={canEdit}
+        editing={editing}
+        showingOriginal={showOriginal}
+        onEdit={() => {
+          setShowOriginal(false);
+          setEditing(true);
+        }}
+        onToggleOriginal={() => setShowOriginal(!showOriginal)}
+        onChanged={onChanged}
+      />
+
+      {editing && (
+        <ReportEditor
+          report={report}
+          onVideo={onVideo}
+          onSaved={(saved) => {
+            setEditing(false);
+            onChanged(saved);
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      )}
+
+      {!editing && headline.length > 0 && (
         <section aria-label="Headline" className="rounded-lg border border-ns-line bg-ns-panel px-5 py-4">
           <p className="text-[13px] text-ns-muted">Headline</p>
           <p className="mt-1 text-xl leading-snug font-semibold">
@@ -245,6 +293,7 @@ function Done({ report }: { report: Report }) {
         </section>
       )}
 
+      {!editing && (
       <section aria-labelledby="account" className="space-y-3">
         <h2 id="account" className="text-lg font-semibold">
           What happened
@@ -257,7 +306,7 @@ function Done({ report }: { report: Report }) {
           report.narrative && <p className="text-ns-soft">{report.narrative.split("\n")[0]}</p>
         )}
         <ol className="space-y-2 border-l border-ns-line pl-4">
-          {report.timeline.map((item, i) => (
+          {timeline.map((item, i) => (
             <li key={i} className="relative">
               <span aria-hidden="true" className="absolute top-2 -left-[21px] h-2 w-2 rounded-full bg-ns-accent" />
               <span className="mr-2 text-sm text-ns-muted">{moment(item.t, onVideo)}</span>
@@ -269,7 +318,9 @@ function Done({ report }: { report: Report }) {
             </li>
           ))}
         </ol>
+        {edit && <p className="text-[13px] text-ns-muted">The edited text. The model&apos;s own is kept.</p>}
       </section>
+      )}
 
       <section aria-labelledby="evidence" className="space-y-3">
         <h2 id="evidence" className="text-lg font-semibold">
@@ -306,6 +357,8 @@ export default function ReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const { user } = useAuth();
+  const canEdit = user !== null && EDITORS.has(user.role);
 
   const load = useCallback(() => {
     getReport(reportId)
@@ -372,13 +425,15 @@ export default function ReportPage() {
           <p className="font-medium text-ns-fault">The report could not be written.</p>
           <p className="text-sm text-ns-soft">{report.error}</p>
           <p className="text-[13px] text-ns-muted">Nothing was written without the evidence and the model, so no account is shown.</p>
-          <button type="button" disabled={retrying} onClick={() => void retry()} className={PRIMARY}>
-            Try again
-          </button>
+          {canEdit && (
+            <button type="button" disabled={retrying} onClick={() => void retry()} className={PRIMARY}>
+              Try again
+            </button>
+          )}
         </section>
       )}
 
-      {report?.status === "done" && <Done report={report} />}
+      {report?.status === "done" && <Done report={report} canEdit={canEdit} onChanged={setReport} />}
 
       {report?.status === "done" && (
         <Link href="/alerts" className={BUTTON}>

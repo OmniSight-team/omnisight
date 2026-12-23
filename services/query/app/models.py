@@ -499,6 +499,9 @@ class Report(Base):
             "(status IN ('done', 'failed')) = (finished_at IS NOT NULL)", name="ck_reports_finished_when_final"
         ),
         CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="ck_reports_error_when_failed"),
+        CheckConstraint("(edited IS NULL) = (edited_at IS NULL)", name="ck_reports_edit_recorded"),
+        CheckConstraint("(finalised_at IS NULL AND edited IS NULL) OR status = 'done'",
+                        name="ck_reports_final_only_when_done"),
         Index("ix_reports_status_id", "status", "id"),
     )
 
@@ -524,6 +527,14 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finalised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # OMNI-1403 (D-75). An operator's edit of the text, beside the model's (`narrative`, `timeline`, `headline` stay
+    # as the model wrote them): {"headline": [checked sentences], "opening": [...], "timeline": [{"t", "text",
+    # "citation_ids", "sentences"}]}, each sentence checked as the model's are. Who edited it last and when; who
+    # finalised it (then read-only). SET NULL: deleting a user must not delete the record.
+    edited: Mapped[dict | None] = mapped_column(JSONB)
+    edited_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finalised_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
 class ReportCitation(Base):

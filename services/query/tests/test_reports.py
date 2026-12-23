@@ -217,18 +217,20 @@ def test_list_is_newest_first_and_filters_by_camera_and_time(footage):
     assert ids(status="done") == []
 
 
-def test_roles_operators_and_analysts_only(footage):
+def test_roles_operators_and_analysts_generate_admins_only_read(footage):
+    """D-74's roles, and D-75's: admins read reports (OMNI-1403) but do not ask for them."""
     report_id = _generate(footage["camera"]).json()["report_id"]
     calls = [
-        ("post", "/reports/generate", {"json": {"alert_id": footage["camera"]}}),
-        ("get", "/reports", {}),
-        ("get", f"/reports/{report_id}", {}),
+        ("post", "/reports/generate", {"json": {"alert_id": footage["camera"]}}, False),
+        ("get", "/reports", {}, True),
+        ("get", f"/reports/{report_id}", {}, True),
     ]
-    for method, path, kwargs in calls:
+    for method, path, kwargs, admin_reads in calls:
         assert getattr(client, method)(path, **kwargs).status_code == 401, path
         bad = {"Authorization": "Bearer not-a-token"}
         assert getattr(client, method)(path, headers=bad, **kwargs).status_code == 401, path
-        assert getattr(client, method)(path, headers=_headers(Role.ADMIN), **kwargs).status_code == 403, path
+        admin = getattr(client, method)(path, headers=_headers(Role.ADMIN), **kwargs).status_code
+        assert admin == (200 if admin_reads else 403), path
         for role in (Role.OPERATOR, Role.ANALYST):
             assert getattr(client, method)(path, headers=_headers(role), **kwargs).status_code in (200, 202), path
 
@@ -267,8 +269,8 @@ def test_the_database_keeps_a_report_consistent(footage):
 
 
 def test_the_reports_page_is_in_the_nav_of_the_roles_that_can_use_it():
-    """OMNI-1305: one nav entry, for the roles the reports API serves (operators and analysts)."""
-    for role, shown in [(Role.OPERATOR, True), (Role.ANALYST, True), (Role.ADMIN, False)]:
+    """OMNI-1305: one nav entry, for the roles the reports API serves (operators and analysts; admins read, D-75)."""
+    for role, shown in [(Role.OPERATOR, True), (Role.ANALYST, True), (Role.ADMIN, True)]:
         paths = [route["path"] for route in client.get("/nav", headers=_headers(role)).json()]
         assert ("/reports" in paths) is shown, role
 
@@ -353,13 +355,13 @@ def test_a_report_opens_only_frames_near_its_evidence(footage, stored):
     assert client.get(f"/reports/{stored['report']}/frames/{stored['far']}", headers=headers).status_code == 404
 
 
-def test_citation_footage_roles_operators_and_analysts_only(footage, stored):
+def test_citation_footage_roles_the_report_readers(footage, stored):
     paths = [f"/reports/{stored['report']}/frames/{footage['first']}",
              f"/reports/{stored['report']}/citations/C1@14:00:00/around"]
     for path in paths:
         assert client.get(path).status_code == 401, path
-        assert client.get(path, headers=_headers(Role.ADMIN)).status_code == 403, path
-        assert client.get(path, headers=_headers(Role.OPERATOR)).status_code == 200, path
+        for role in (Role.ADMIN, Role.OPERATOR):  # admins read reports from D-75
+            assert client.get(path, headers=_headers(role)).status_code == 200, path
 
 
 def test_the_headline_is_in_the_report_and_the_list(footage):
@@ -376,3 +378,108 @@ def test_the_headline_is_in_the_report_and_the_list(footage):
         "A person leaves the shop. [C1@14:00:04]")
     listed = [r for r in client.get("/reports", headers=headers).json() if r["id"] == report_id]
     assert listed[0]["headline"] == "A person leaves the shop. [C1@14:00:04]"
+
+
+# --- OMNI-1403: edit, finalise, PDF (D-75) ---
+
+
+def _edit(report_id: int, role: Role = Role.OPERATOR, **body):
+    payload = {"headline": "A person leaves. [C1@14:00:04]", "opening": "A person crosses the shop. [C1@14:00:00]",
+               "timeline": ["A person walks in. [C1@14:00:00]", "The person leaves. [C1@14:00:04] A van waits."]}
+    return client.put(f"/reports/{report_id}/edit", json=payload | body, headers=_headers(role))
+
+
+@pytest.fixture
+def done(footage):
+    report_id = _generate(footage["camera"]).json()["report_id"]
+    _finish(report_id, footage)
+    with SessionLocal() as s:
+        s.get(Report, report_id).headline = "Model headline. [C1@14:00:00]"
+        s.commit()
+    return report_id
+
+
+def test_an_edit_is_stored_beside_the_model_text_and_checked(footage, done):
+    resp = _edit(done)
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["edited_by_email"] == EMAILS[Role.OPERATOR] and body["edited_at"] is not None
+    edited = body["edited"]
+    assert [s["grounded"] for s in edited["headline"]] == [True]
+    assert [s["grounded"] for s in edited["opening"]] == [True]
+    # the edit keeps the model's times; an edited sentence with no id is "not cited", like a model one
+    assert [e["t"] for e in edited["timeline"]] == [1_000.0, 1_004.0]
+    assert [[s["grounded"] for s in e["sentences"]] for e in edited["timeline"]] == [[True], [True, False]]
+    # the model's text is untouched; the list shows the edited headline
+    assert body["narrative"].startswith("A person walks to the counter") and body["headline"] == (
+        "A person leaves. [C1@14:00:04]")
+    with SessionLocal() as s:
+        assert s.get(Report, done).headline == "Model headline. [C1@14:00:00]"
+
+
+def test_an_edit_keeps_the_timeline_entries_and_needs_an_opening(done):
+    assert _edit(done, timeline=["only one"]).status_code == 422
+    assert _edit(done, opening="").status_code == 422
+    unclear = _edit(done, headline="Unclear from the evidence").json()["edited"]["headline"]
+    assert unclear == [{"text": "Unclear from the evidence", "citation_ids": [], "grounded": True,
+                        "claims_nothing": True}]
+
+
+def test_finalised_is_read_only(done):
+    assert _edit(done).status_code == 200
+    resp = client.post(f"/reports/{done}/finalise", headers=_headers(Role.ANALYST))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["finalised_at"] is not None and resp.json()["finalised_by_email"] == EMAILS[Role.ANALYST]
+    again = _edit(done)
+    assert again.status_code == 409 and again.json()["detail"] == "this report is finalised: it can no longer be edited"
+    assert client.post(f"/reports/{done}/finalise", headers=_headers(Role.ANALYST)).status_code == 409
+
+
+def test_only_a_done_report_is_edited_finalised_or_printed(footage):
+    queued = _generate(footage["video"]).json()["report_id"]
+    assert _edit(queued).status_code == 409
+    assert client.post(f"/reports/{queued}/finalise", headers=_headers(Role.OPERATOR)).status_code == 409
+    assert client.get(f"/reports/{queued}/pdf", headers=_headers(Role.OPERATOR)).status_code == 409
+    assert client.put("/reports/999999999/edit", json={"opening": "x", "timeline": []},
+                      headers=_headers(Role.OPERATOR)).status_code == 404
+
+
+def test_edit_and_finalise_roles_admins_only_read(done):
+    for call in (lambda h: _edit(done, role=Role.ADMIN),
+                 lambda h: client.post(f"/reports/{done}/finalise", headers=h)):
+        assert call(_headers(Role.ADMIN)).status_code == 403
+    assert client.put(f"/reports/{done}/edit", json={"opening": "x", "timeline": []}).status_code == 401
+    assert client.get(f"/reports/{done}/pdf", headers=_headers(Role.ADMIN)).status_code == 200
+
+
+def test_the_pdf_carries_the_report(footage, done, tmp_path, monkeypatch):
+    """The PDF is made from the report's data: the edited text when edited, who edited and finalised it."""
+    from app.settings import settings
+
+    monkeypatch.setattr(settings, "thumbs_path", tmp_path.as_posix())
+    from PIL import Image
+    from reportlab import rl_config
+
+    monkeypatch.setattr(rl_config, "pageCompression", 0)  # the page's text readable in the bytes
+
+    thumb = tmp_path / "a.jpg"
+    Image.new("RGB", (64, 48), "gray").save(thumb)
+    with SessionLocal() as s:
+        s.get(Segment, footage["first"]).thumb_path = thumb.as_posix()
+        s.commit()
+    _edit(done)
+    client.post(f"/reports/{done}/finalise", headers=_headers(Role.OPERATOR))
+
+    resp = client.get(f"/reports/{done}/pdf", headers=_headers(Role.ANALYST))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["content-type"] == "application/pdf"
+    assert resp.headers["content-disposition"] == f'attachment; filename="incident-report-{done}.pdf"'
+    assert resp.content.startswith(b"%PDF") and b"/Image" in resp.content  # the thumbnail is in it
+    text = resp.content.decode("latin-1")
+    for expected in ["Incident report #", "A person leaves.", "Edited by " + EMAILS[Role.OPERATOR],
+                     "Finalised by " + EMAILS[Role.OPERATOR], "[not cited]", "A van waits.", "C1@14:00:00",
+                     "omni1302 lobby", "Event coming: crime"]:
+        assert expected in text, expected

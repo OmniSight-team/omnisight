@@ -894,6 +894,38 @@ export interface Report extends ReportSummary {
   model: string | null;
   finalised_at: string | null;
   generation: ReportGeneration | null;
+  // OMNI-1403 (D-75): an operator's edit beside the model's text, each sentence checked the same way; who edited it
+  // last and when; who finalised it (then read-only).
+  edited: ReportEdit | null;
+  edited_by_email: string | null;
+  edited_at: string | null;
+  finalised_by_email: string | null;
+}
+
+export interface ReportEdit {
+  headline: CheckedSentence[];
+  opening: CheckedSentence[];
+  timeline: TimelineItem[];
+}
+
+// The text an edit sends: one text per model timeline entry, in order (an empty one drops the line).
+export interface ReportEditIn {
+  headline: string | null;
+  opening: string;
+  timeline: string[];
+}
+
+export async function editReport(id: number, body: ReportEditIn): Promise<Report> {
+  return request<Report>(`/reports/${id}/edit`, { method: "PUT", body: JSON.stringify(body) });
+}
+
+export async function finaliseReport(id: number): Promise<Report> {
+  return request<Report>(`/reports/${id}/finalise`, { method: "POST" });
+}
+
+// The report's PDF, made by the server (token-checked, so fetched as a blob, as a frame is).
+export async function fetchReportPdf(id: number): Promise<Blob> {
+  return fetchFrameImage(`/reports/${id}/pdf`);
 }
 
 export interface ReportFilters {

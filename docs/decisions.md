@@ -77,7 +77,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-72 | A setting is one registry entry on the loaded forecaster (head, word, window, alarm line); a new one comes in the run's `run.json` with a head trained on the served backbone, frozen, checked by digest; it never replaces an entry or a head | 2026-12-11 | Done (OMNI-1105) |
 | D-73 | **Deviation** (§3.3.3: MCP inside the query service): MCP is its own `mcp` service (FastMCP 4.2.9, Streamable HTTP at `https://localhost/mcp`), a thin client of the query API; three tools and a live alert resource; scoped keys `osk_…` stored as SHA-256, acting as one user and never beyond that user's role; every check, log and the rate limit (60 calls/min per key, 429 → tool error) in the query service | 2026-12-14 | Agreed (written before building, OMNI-1500) |
 | D-74 | Incident reports (Algorithm 6, single camera): Qwen2.5-VL-7B-Instruct served by vLLM on our own Modal deployment (one GPU: L4, else A10G, else L40S, amended 18 Dec; scales to zero, about $1.19–2.44 an hour while running; amended 14 Dec from Google Cloud), one client with a fake for tests; **Deviation:** the query from the alert, not a verification trace (slice 12 skipped); ±30 s window, three retrievals, re-rank 0.5 / 0.3 / 0.2, top 12 (**Deviation**, 18 Dec: at most 2 per 2 s bin), 2 s bins, citations as a `cite` list in the structured answer (18 Dec), `[C3@14:05:02]` / `[V12@0:34.5]` citations, one synthesis call; an uncited sentence is flagged | 2026-12-14 | Agreed (OMNI-1300, written before building) |
-| D-75 | Reports finished and across cameras (slice 14): **sites** of cameras or videos with hand-set overlaps; Algorithm 6's spatial term (1 own, overlap in the site, 0 outside) and FOV filter (overlap > 0); a report from a confirmed alert or a **manual incident** (site, member, time); one clock per site (video offsets, 0 by default); a cited **headline** in the same call ("Unclear from the evidence" when not shown, the alert type only a hint); edit text, then finalise read-only, the model's text kept; operators and analysts edit, admins read (no viewer role); PDF by ReportLab 5.2.0 in `query` | 2026-12-23 | Agreed (OMNI-1400, written before building) |
+| D-75 | Reports finished and across cameras (slice 14): **sites** of cameras or videos with hand-set overlaps; Algorithm 6's spatial term (1 own, overlap in the site, 0 outside) and FOV filter (overlap > 0); a report from a confirmed alert or a **manual incident** (site, member, time); one clock per site (video offsets, 0 by default); a cited **headline** in the same call ("Unclear from the evidence" when not shown, the alert type only a hint); edit text, then finalise read-only, the model's text kept; operators and analysts edit, admins read (no viewer role); PDF by ReportLab 5.0.1 in `query` (amended 23 Dec from 5.2.0, which needs Pillow 13) | 2026-12-23 | Agreed (OMNI-1400, written before building) |
 
 ---
 
@@ -2351,3 +2351,17 @@ stays unless it is named here.
     example headline is given, so no event is suggested to the model
   - **Stored:** the headline text with its ids in brackets in `reports.headline` (a new column), its check in
     `generation.headline`; it counts in the grounding summary and in `reporter.tc7`'s "every sentence cited"
+- **Amended 23 Dec (OMNI-1403), editing and the PDF as built:**
+  - **ReportLab 5.0.1, not 5.2.0:** 5.2.0 (and 5.1.x) require Pillow 13, which would have moved Pillow from 12.3.0
+    to 13.0.0 for every service in the workspace (`uv.lock` is shared: the reporter, ingestion and the AI workers
+    read images with it). 5.0.1 asks for Pillow ≥ 9, so only ReportLab is added. Pinned `==5.0.1`; the lock was
+    made with the containers' uv (0.14), so it changes nothing else
+  - **The edit:** the headline, the opening and one text per model timeline entry, in the model's order and with
+    its times (an empty text drops that line; entries cannot be added); citations typed in brackets as the model's
+    are. Stored in `reports.edited` with each sentence checked by the same code as the model's (the grounding check
+    moved to `omnisight_common.reports`, shared by `reporter` and `query`); `edited_by`, `edited_at`; each save
+    replaces the previous edit. `finalised_by`, `finalised_at`. The database refuses an edit or a finalisation on
+    a report that is not `done`
+  - **Where the edit shows:** the Report page, the list's headline and the PDF use the edit; "Show the model's text"
+    on the page shows the model's. The grounding summary of `generation` stays the model's
+  - **The PDF** uses the evidence **thumbnails** (the small images nginx serves), not the full frames

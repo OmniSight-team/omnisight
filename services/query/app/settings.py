@@ -118,6 +118,9 @@ class Settings(CommonSettings):
     # serves straight off `video_storage`. Whichever of the original or the
     # playback copy is browser-playable, this is the prefix its URL uses.
     video_url_prefix: str = "/media"
+    # OMNI-1403: the zone a report's PDF writes camera times and dates in, as the reporter's citation ids
+    # (`REPORT_TIMEZONE`, D-74).
+    report_timezone: str = "Asia/Jerusalem"
 
     @property
     def database_url(self) -> str:

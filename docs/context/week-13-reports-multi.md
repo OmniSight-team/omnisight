@@ -173,3 +173,78 @@ frames, cited or flagged.
 The headline is built: asked for, checked, stored, shown. On the two held-out alerts it **does not name the
 event**: #67 "Person exits the store" (uncited, flagged), #66 "Unclear from the evidence". Recorded in
 `results.md` as it came.
+
+---
+
+## OMNI-1403 · Edit, finalise, PDF
+
+### Why this ticket exists
+
+A report is evidence an operator signs off: the model's text has to be correctable by a person, then frozen, and it
+has to leave the system as a document. The model's own words must stay, so what the model wrote and what a person
+changed are never confused.
+
+### What was done
+
+2026-12-23.
+
+- **Database** (migration `b8e3f0a5c2d4`, applied to the stack): `reports.edited` (JSONB), `edited_by`,
+  `edited_at`, `finalised_by` (`finalised_at` was already there); checks: an edit says when, and only a `done`
+  report is edited or finalised
+- **The grounding check moved to `omnisight_common.reports`** (`sentences`, `cited`, `ground`, `ground_headline`,
+  `UNCLEAR`), unchanged, so `query` checks an edit with the same code `reporter` checks the model with;
+  `reporter.narrative` imports them under the same names (its 37 tests pass as they were)
+- **API** (`app/reports.py`): `PUT /reports/{id}/edit` (headline, opening, one text per model timeline entry; each
+  sentence checked; replaces an earlier edit; 409 once finalised or before done; 422 if the entries do not match);
+  `POST /reports/{id}/finalise` (409 if not done or already finalised); `GET /reports/{id}/pdf` (409 before done).
+  The report gives `edited`, `edited_by_email`, `edited_at`, `finalised_by_email`; the list's headline is the
+  edited one when there is one
+- **Roles (D-75):** generate, edit, finalise: operators and analysts. Read, the citation frames, the PDF: also
+  admins; the Reports page is now in the admins' menu. The ticket's "operators and admins edit, viewers read" does
+  not fit the three roles there are; recorded in D-75 this morning
+- **PDF** (`app/report_pdf.py`, ReportLab): headline, opening, timeline (time, footage, text), evidence
+  thumbnails with ids, the alert (event, severity, source, confidence, raised, status, footage, window), how it was
+  made (model and revision, GPU, generated, model call, asked by, the model's grounding, the query), "[not cited]"
+  on flagged sentences, "Edited by … on …" and "Finalised by … on …", a footer with the report number and the
+  download time. Camera times in Asia/Jerusalem (`REPORT_TIMEZONE`, as the citation ids)
+- **ReportLab 5.0.1, not 5.2.0:** `uv add reportlab==5.2.0` moved Pillow 12.3.0 → 13.0.0 in the shared lock
+  (5.2.0 and 5.1.x need Pillow 13); 5.0.1 asks for Pillow ≥ 9. My local uv (0.11.3) also rewrote the lock to
+  revision 3; the lock was restored from `HEAD` (`git show`) and made again with the containers' uv 0.14.0: only
+  `reportlab 5.0.1` added, every other version unchanged (checked by comparing the two locks' package lists). D-75
+  amended; the `query` image rebuilt
+- **Page** (`reports/report-actions.tsx`, `reports/[id]/page.tsx`): Download PDF for everyone; Edit and Finalise for
+  operators and analysts until finalised; the editor (headline, opening, each timeline line by its time; Save,
+  Cancel); "Edited by … on …" with "Show the model's text" / "Show the edited text"; "Finalised · read-only" and
+  who and when; Finalise asks for confirmation. The Grounding line counts the text shown ("Grounding (edit)"). A
+  failed report's "Try again" is hidden from admins (they cannot generate)
+- **A slip on the way:** moving the grounding functions, I cut `narrative.py` with offsets taken before an earlier
+  cut, which removed the wrong lines; ruff caught it (undefined `content`, `parse`). The file was restored from
+  `HEAD` with `git show` and the move done again
+- **PDF layout fix:** the footage column broke `Shoplifting027_x264.mp4` in two; widened (17 / 48 mm)
+
+### Verification performed
+
+- `uv run pytest services/query/tests/test_reports.py`: 22 passed (new: an edit stored beside the model's text and
+  checked, the model's text untouched, the list showing the edited headline; the timeline entries kept and the
+  opening required, "Unclear from the evidence" not flagged in an edit; finalised read-only, 409 on a second
+  finalise; nothing edited, finalised or printed before `done`, 404 on no report; admins 403 on edit and finalise,
+  200 on the PDF; the PDF's headers, its thumbnail and its text: the edited headline, "Edited by", "Finalised by",
+  "[not cited]", the ids, the footage, the event). The role and nav tests changed for admins reading
+- `test_tc10_auth.py`: 29 passed; reporter tests: 37 passed
+- Report 13's PDF made in the `query` container and read: 2 pages, every part above present, the thumbnails of
+  all 12 frames
+- In Chrome as the operator, report 13: Download PDF, Edit and Finalise shown; Edit → the headline changed to "A
+  person walks through the store and leaves. [V3247@0:40.9]" → Save: the headline shows cited, "Edited by
+  operator@omnisight.local on Wed, Dec 23, 14:59"; "Show the model's text" brings back "Person exits the store"
+  flagged, with the model's grounding (1 of 9)
+
+### Not verified
+
+- Finalise and Download PDF clicked in the browser (Finalise cannot be undone in the app; the download saves a file
+  on the laptop): both asked of Ahmad first. Both are covered by the API tests and the PDF made in the container
+- The page as an admin (needs an admin sign-in)
+
+### Result
+
+Reports can be edited (text only, the model's kept, each sentence checked), finalised (read-only after) and
+downloaded as a PDF made on the server; admins read and download. Branch to be pushed tonight.
