@@ -278,8 +278,8 @@ the incident window.
 
 ### Found
 
-- **K-44:** on a real camera only the frame search finds anything (no clip vectors on this laptop)
-- **K-45:** the kept frames bunch up: all 12 in the 8 s before alert 14, 5 in one second, none after it. That is
+- **K-48:** on a real camera only the frame search finds anything (no clip vectors on this laptop)
+- **K-49:** the kept frames bunch up: all 12 in the 8 s before alert 14, 5 in one second, none after it. That is
   Algorithm 6 with D-74's weights as written; whether to spread them is for OMNI-1304 / 1306, as a deviation first
 
 ### Result
@@ -350,7 +350,7 @@ enforced: a sentence that does not cite the evidence must never read as fact.
 - **Anything the real model writes:** the Modal endpoint is not set up yet (OMNI-1301). Whether Qwen follows the
   template, cites properly, how many sentences get flagged, and how long a call takes are for OMNI-1301's check and
   OMNI-1306
-- K-45 (the evidence bunching in time) is not touched: whether it hurts the account shows only with the real model
+- K-49 (the evidence bunching in time) is not touched: whether it hurts the account shows only with the real model
 
 ### Result
 
@@ -435,7 +435,7 @@ timestamped and cited, written by the real model, with its time recorded. This i
 
 - **Before Modal (morning):** the held-out alerts **#67** (crime, `Shoplifting027` at 15.6 s) and **#66** (crash,
   CCD `000284` at 1.5 s) found; their evidence run read-only: both use all three searches, but #67's 12 frames lie
-  within 1.3 s in one bin (added to K-45). `services/reporter/reporter/tc7.py` written: the TC-7 check per report
+  within 1.3 s in one bin (added to K-49). `services/reporter/reporter/tc7.py` written: the TC-7 check per report
   (done, not the fake, opening, every entry timed, every sentence grounded, every id stored; the time three ways)
 - **Modal up (Ahmad, evening):** `check_vlm.py` passed warm; the proxy token had to be allowed into the `main`
   environment; no L4 was free, so the GPU became the fallback list L4 → A10G → L40S. Documented in §10 and D-74
@@ -513,7 +513,29 @@ in the agreed order: Cyrine's first, then this one with one `alembic merge heads
   (her tables and ours, both at the end; keep both). `main.py` merges by itself. Migrations: two heads from
   `d5f2b8c4a6e1`, hers `2638bc129ee8` and ours `e1a7c3d9b5f2`
 
-### Not done
+### The merge (23 Dec)
 
-- **The merge box:** Cyrine's branch is not finished (OMNI-1502 to 1506 open on GitHub) and goes first, so this
-  branch's merge, the merge migration and the full `uv run pytest` wait for her
+- Ahmad merged `slice-15-mcp` (`54e29f9`, OMNI-1500 to 1506) into `master` first: no conflicts, `master` had not
+  moved. Then `slice-13-reports`: **7 conflicts**, all both sides adding their own block at the same place, all kept:
+  `.env.example`, `docker-compose.yml` (the `mcp` and `reporter` services), `services/query/app/models.py` (her
+  `api_keys` / `api_requests`, then `reports` / `report_citations`), `docs/decisions.md` (D-73 then D-74, index and
+  entries), `docs/results.md` (her rows and entries, then ours), `docs/known-issues.md`, and
+  `docs/requirements-tracker.md` row by row (FR-8 and TC-8 hers; FR-6, FR-7, TC-6, TC-7 ours)
+- **Issue numbers clashed:** both branches used K-44 and K-45. Cyrine's K-44 to K-47 stay; ours became **K-48** (a
+  real camera's evidence is frame vectors only) and **K-49** (the evidence bunching, dealt with by the per-bin limit),
+  everywhere this branch named them (`known-issues.md`, `decisions.md` D-74, `results.md`, this file, the architecture
+  page, a comment in `evidence.py`)
+- **The merge migration:** `f3c9a2e7d4b1_merge_reports_and_integrations.py`, down from `2638bc129ee8` (hers) and
+  `e1a7c3d9b5f2` (ours), no schema change; `alembic heads`: one head, `f3c9a2e7d4b1`
+
+### Verification performed
+
+- `uv run pytest` on the merged tree (Postgres, RabbitMQ and Qdrant up): **1,052 passed, 1 skipped**, 9 deselected
+  (the suite's default markers), 7 min 41 s. A first run failed to collect 28 files (`No module named 'torch'`):
+  a plain `uv sync` had installed only the root project; `uv sync --all-packages` put the services' packages back
+- `ruff` clean on `models.py`; `docker compose config` valid; `tsc --noEmit` clean on the frontend
+
+### Not verified
+
+- The stack itself after the merge (`alembic upgrade head` on the stack's database, the `mcp` and `reporter`
+  containers side by side): not run

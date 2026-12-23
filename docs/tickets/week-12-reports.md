@@ -119,5 +119,5 @@ run the search and forecasting models for the live cameras.
 - [x] `requirements-tracker.md`: FR-7 (first half), TC-7 (first half); FR-6 marked **skipped** (verification
       cascade) with the reason, and the vision–language model's new place in the reports
 - [x] `docs/architecture/`: the reporter and Algorithm 6
-- [ ] After Cyrine's branch is merged: merge `slice-13-reports`, add the `alembic merge heads` migration,
+- [x] After Cyrine's branch is merged: merge `slice-13-reports`, add the `alembic merge heads` migration,
       `uv run pytest` passes

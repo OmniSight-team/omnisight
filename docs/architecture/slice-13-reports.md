@@ -60,7 +60,7 @@ flowchart LR
   Qwen is kept out of the live alert path and used here, after an operator confirms, where a short wait is fine.
 - **A replay alert's evidence is the stored clip.** A replay camera's alert frame belongs to a stored video, so the
   window is that video's ±30 s and the citations are `V{video}@m:ss.s`; a live camera's are `C{camera}@hh:mm:ss`.
-  On the laptop live cameras have no clip vectors (D-32), so only the frame search finds anything for them (K-44).
+  On the laptop live cameras have no clip vectors (D-32), so only the frame search finds anything for them (K-48).
 - **Two changes from Phase A, both in D-74 (18 Dec):** at most 2 frames per 2 s bin in the top 12 (as written, alert
   67's 12 frames fell within 1.3 s, one bin, a one-line "timeline"); and the citations are a `cite` list inside the
   structured answer (as written, the model wrote no bracketed ids). Report 6 is the run as written, kept as the record.

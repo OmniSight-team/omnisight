@@ -43,7 +43,7 @@ WEIGHTS = (0.5, 0.3, 0.2)  # similarity, closeness in time, camera
 TOP_N = 12
 BIN_S = 2.0
 # Deviation (D-74, amended 18 Dec, Ahmad): at most this many of the top N per 2 s bin. Algorithm 6 takes the top N
-# as they come; on held-out video they bunched into one bin (alert 67: 12 frames within 1.3 s, K-45).
+# as they come; on held-out video they bunched into one bin (alert 67: 12 frames within 1.3 s, K-49).
 PER_BIN = 2
 
 FRAME_QUERY = "frame_text"  # frame_vectors by SigLIP 2's text vector
