@@ -181,3 +181,62 @@ Fill in as you go through the system step by step.
 | | | | | |
 | | | | | |
 | | | | | |
+
+---
+
+## 10. The vision–language model for reports, on Modal (slice 13)
+
+The model that writes incident reports (D-74) runs on **Modal**, a serverless GPU service, in our own account:
+`Qwen/Qwen2.5-VL-7B-Instruct` at a pinned revision, vLLM's OpenAI-compatible server, one GPU (an L4, else an A10G,
+else an L40S). The code is
+`services/reporter/modal_app.py`. It is not part of `docker compose`: it is deployed from the laptop and called
+over HTTPS. Frames go only to this deployment.
+
+| | |
+|---|---|
+| App | `omnisight-vlm` (one class, `Server`), one GPU from the fallback list **L4 → A10G → L40S**: Modal takes the first that is free (on 18 Dec no L4 was, and the container got an A10G). All have 24 GB or more; 4 CPU cores, 32 GiB |
+| Model | `Qwen/Qwen2.5-VL-7B-Instruct` @ `cc594898…`, bf16, `vllm==0.21.0`, `transformers==5.8.1` |
+| Weights | the volume `omnisight-hf-cache` (downloaded once, about 16 GB) |
+| Idle | stops 10 minutes after the last request (scales to zero); never more than one container |
+| Protection | Modal refuses any request without a proxy token of our workspace, before anything starts |
+| Laptop `.env` | `VLM_URL` (the deployed URL + `/v1`), `VLM_MODEL`, `VLM_API_KEY` (`wk-….ws-…`), `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` |
+| Cost | while a container runs, by the GPU it got: **L4 about $1.19 an hour**, **A10G about $1.44**, **L40S about $2.44** (the GPU $0.74 / $0.99 / $1.99, plus 4 cores $0.19 and 32 GiB $0.26; Modal's prices on 18 Dec 2026); nothing while scaled to zero. The Starter plan includes $30 a month. A report run that wakes it costs at least the load time plus the 10 idle minutes, about $0.25 |
+
+### Set up (once)
+
+1. Create the Modal account and set up billing (Ahmad, in the browser).
+2. A token for this laptop: `uv run --with modal modal token new` (opens the browser), then copy the token id
+   (`ak-…`) and secret (`as-…`) from `~/.modal.toml` into `.env` as `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`.
+3. A proxy token for calling the endpoint:
+   `uv run --env-file .env --with modal modal workspace proxy-tokens create`; put it in `.env` as
+   `VLM_API_KEY=wk-….ws-…` (token id, a dot, token secret). On our workspace a new proxy token is **scoped to
+   environments** and starts with none, so Modal refuses it (401) until it is allowed into the `main` environment,
+   where the app is deployed: `uv run --env-file .env --with modal modal workspace proxy-tokens allow <token id> main`
+   (the `wk-…` part)
+4. Deploy (below). The first deploy builds the image (several minutes); it prints the server's URL. Put it in
+   `.env` as `VLM_URL=<that URL>/v1`.
+5. Run the check (below). The very first call also downloads the weights into the volume, so it is much slower
+   than a normal cold start.
+
+### Every day
+
+All in Git Bash, in `phase-b`:
+
+| What | Command |
+|---|---|
+| Deploy, or update after a change to `modal_app.py` | `uv run --env-file .env --with modal modal deploy services/reporter/modal_app.py` |
+| The check (8 frames → a description; cold and warm times) | `uv run python scripts/check_vlm.py --video "G:/My Drive/omnisight/uploads_to_encode/Shoplifting027_x264.mp4"` |
+| Is it deployed? Running? | `uv run --env-file .env --with modal modal app list` |
+| Its log (vLLM's output) | `uv run --env-file .env --with modal modal app logs omnisight-vlm` |
+| Which GPU it is on | its log prints the GPU's name at each start; or, while a container runs: `… modal container list`, then `… modal container exec <container id> -- nvidia-smi --query-gpu=name,memory.total --format=csv` |
+| **Keep it warm for a demo** (bills the whole time) | `VLM_MIN_CONTAINERS=1 uv run --env-file .env --with modal modal deploy services/reporter/modal_app.py` |
+| Back to scale-to-zero after the demo | deploy again without `VLM_MIN_CONTAINERS` |
+| **Stop it for good** (until the next deploy) | `uv run --env-file .env --with modal modal app stop omnisight-vlm` |
+
+Nothing needs stopping after work: 10 minutes after the last call it costs nothing. Before a demo, warm it 5
+minutes early (the cold start loads 16 GB). If the app is stopped or Modal cannot be reached, a report ends
+`failed` with "vision–language model not reachable"; nothing else in the system depends on it.
+
+Until the endpoint works, `VLM_BACKEND=fake` in `.env` (then `docker compose up -d reporter`) writes reports with
+fixed sentences that say no model wrote them, stored with `model = fake`: enough to build and show the pages,
+never a real report. Back to `VLM_BACKEND=openai` once the check passes.

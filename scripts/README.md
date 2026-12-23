@@ -71,3 +71,6 @@ Not part of the running system.
   against a direct count, then the last 3 sampled UCF-Crime clips deleted through the archive and loaded again
   through `POST /datasets/{name}/load`; each must come back the same (rows, admitted frames, no retention date,
   in the archive) with its windows pointing at it, verdicts kept, playback answering 206.
+- `check_vlm.py` — from the laptop: 8 frames of a clip, spread evenly, sent to the vision–language model on
+  Modal (`services/reporter/modal_app.py`); prints the description and the time per call, cold (the first, when
+  the app has scaled to zero) and warm (p50, max) (OMNI-1301). How to run it: `docs/operations-guide.md`, section 10.

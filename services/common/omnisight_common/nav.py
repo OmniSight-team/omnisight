@@ -20,7 +20,8 @@ NAV_ROUTES: tuple[NavRoute, ...] = (
     NavRoute("/live", "Live Monitoring", (Role.OPERATOR, Role.ADMIN)),
     NavRoute("/search", "Search", (Role.OPERATOR, Role.ANALYST, Role.ADMIN)),
     NavRoute("/alerts", "Alerts", (Role.OPERATOR, Role.ANALYST, Role.ADMIN)),
-    NavRoute("/reports", "Incident Reports", (Role.ANALYST, Role.ADMIN)),
+    # Slice 13: the roles that confirm alerts ask for reports and read them (the reports API's roles, D-74).
+    NavRoute("/reports", "Incident Reports", (Role.OPERATOR, Role.ANALYST)),
     NavRoute("/videos", "Video Archive", (Role.OPERATOR, Role.ANALYST, Role.ADMIN)),
     NavRoute("/cameras", "Cameras", (Role.OPERATOR, Role.ADMIN)),
     # The dataset samples in the product (OMNI-612): research footage, for analysts and admins.

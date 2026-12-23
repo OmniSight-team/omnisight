@@ -31,6 +31,7 @@ members = [
     "omnisight-mcp",
     "omnisight-pfm",
     "omnisight-query",
+    "omnisight-reporter",
 ]
 overrides = [{ name = "opencv-python", marker = "sys_platform == 'never'" }]
 
@@ -2764,6 +2765,31 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "httpx", specifier = ">=0.28.1" }]
+
+[[package]]
+name = "omnisight-reporter"
+version = "0.1.0"
+source = { virtual = "services/reporter" }
+dependencies = [
+    { name = "httpx" },
+    { name = "omnisight-common" },
+    { name = "pillow" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic-settings" },
+    { name = "qdrant-client" },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "omnisight-common", editable = "services/common" },
+    { name = "pillow", specifier = ">=12.3.0" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.5" },
+    { name = "pydantic-settings", specifier = ">=2.15.0" },
+    { name = "qdrant-client", specifier = ">=1.19.1" },
+    { name = "sqlalchemy", specifier = ">=2.0.52" },
+]
 
 [[package]]
 name = "open-clip-torch"

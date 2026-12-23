@@ -76,6 +76,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-71 | **Deviation** (SM-5): traffic (CCD) → surveillance (UCF-Crime); a CCD-only backbone frozen with a fresh head against the same model from scratch, both on 10% of UCF-Crime's training videos, 3 seeds, 120 epochs each; held-out within-window AUC, lift ≥ 10% and beyond the seed spread | 2026-12-08 | Agreed (written before training); SM-5 pass on held-out, +68.3% (OMNI-1104) |
 | D-72 | A setting is one registry entry on the loaded forecaster (head, word, window, alarm line); a new one comes in the run's `run.json` with a head trained on the served backbone, frozen, checked by digest; it never replaces an entry or a head | 2026-12-11 | Done (OMNI-1105) |
 | D-73 | **Deviation** (§3.3.3: MCP inside the query service): MCP is its own `mcp` service (FastMCP 4.2.9, Streamable HTTP at `https://localhost/mcp`), a thin client of the query API; three tools and a live alert resource; scoped keys `osk_…` stored as SHA-256, acting as one user and never beyond that user's role; every check, log and the rate limit (60 calls/min per key, 429 → tool error) in the query service | 2026-12-14 | Agreed (written before building, OMNI-1500) |
+| D-74 | Incident reports (Algorithm 6, single camera): Qwen2.5-VL-7B-Instruct served by vLLM on our own Modal deployment (one GPU: L4, else A10G, else L40S, amended 18 Dec; scales to zero, about $1.19–2.44 an hour while running; amended 14 Dec from Google Cloud), one client with a fake for tests; **Deviation:** the query from the alert, not a verification trace (slice 12 skipped); ±30 s window, three retrievals, re-rank 0.5 / 0.3 / 0.2, top 12 (**Deviation**, 18 Dec: at most 2 per 2 s bin), 2 s bins, citations as a `cite` list in the structured answer (18 Dec), `[C3@14:05:02]` / `[V12@0:34.5]` citations, one synthesis call; an uncited sentence is flagged | 2026-12-14 | Agreed (OMNI-1300, written before building) |
 
 ---
 
@@ -2137,4 +2138,138 @@ unchanged: FastMCP, a persistent session, three tools and one live alert stream,
   in-memory fake that answers the same contract, and the unchanged TC-8 agent passes against it. Swapping the HTTP
   service itself (a fake query API behind `QueryBackend`) was not built; the interface the MCP tools depend on is
   `Backend`, so that is where the swap is shown
+
+## D-74 · Incident reports: the model, the evidence and the grounding rule · 2026-12-14
+
+OMNI-1300, written before any report code. Algorithm 6 (§3.5.6, Appendix B.6), **single camera** this week (the
+plan's fallback); multi-camera assembly, FOV overlap and SM-6 are slice 14. Numbered D-74: D-72 was taken by
+OMNI-1105 and Cyrine's branch already uses D-73.
+
+- **The model:** `Qwen/Qwen2.5-VL-7B-Instruct`, the model Phase A names (A.3), Apache-2.0, bf16, its revision
+  (commit hash) pinned at the first download in OMNI-1301 and stored with every report. Checked on Hugging Face on
+  14 Dec: the newest small Qwen models that take images are Qwen3.5-4B and -9B (Mar 2026); not chosen, because
+  Phase A names 2.5-VL, its licence and vLLM serving are confirmed, and a 9B in bf16 leaves little room on 24 GB.
+  Changing it later is one setting. **Revision pinned (OMNI-1301):** `cc594898137f460bfe9f0759e9844b3ce807cfb5`, the
+  repo's head on 14 Dec, unchanged since 6 Apr 2025
+- **Served (amended 14 Dec, Ahmad: Modal, not Google Cloud, whose GPUs were out of stock everywhere):** our own
+  deployment on **Modal**, a serverless GPU service: our code (`services/reporter/modal_app.py`), our pinned model
+  weights (in a Modal volume of our account), our account. It is not an outside model API: no one else's model sees
+  the frames. vLLM's OpenAI-compatible server, `vllm==0.21.0` with `transformers==5.8.1` (the versions Modal's own
+  vLLM example pins), bf16, 16k context, up to 16 images of at most 448 × 448 pixels per call
+  - **GPU:** one **L4** (24 GB, the 7B in bf16 fits with room for the context); 4 CPU cores, 32 GiB of memory
+  - **Cost while a container runs:** about **$1.19 an hour** (Modal's prices on 14 Dec, per second: L4 $0.000206 →
+    $0.74/h; 4 cores × $0.0000131 → $0.19/h; 32 GiB × $0.00000222 → $0.26/h). Nothing while scaled to zero; the
+    weights' volume is inside the free 1 TiB. The Starter plan includes $30 of compute a month
+  - **Scales to zero:** a container stops after **10 minutes** without a request (`scaledown_window`), so a run of
+    reports shares one start; **at most one container** (`max_containers=1`), so the cost can never multiply. For a
+    demo, one is kept warm by deploying with `min_containers=1` and back to 0 after it
+  - **The key:** the endpoint keeps Modal's default protection (`unauthenticated=False`): a request without a proxy
+    auth token of our workspace is refused by Modal before any container starts, so a stranger cannot even start the
+    GPU. The client sends it as `Authorization: Bearer <token id>.<token secret>`, the OpenAI scheme. The system
+    reads `VLM_URL`, `VLM_MODEL` and `VLM_API_KEY` (that token) from `.env`; Modal's own deploy token also lives
+    only in `.env` or the Modal client's settings, never in the repo
+- **One client, two backends:** the reporter calls "a vision–language model" through one small client. `openai` is
+  the real one (the GPU endpoint); `fake` returns fixed sentences citing the ids it was given, for tests only. No
+  small local model: the laptop has no GPU and would take minutes per call. When the endpoint cannot be reached the
+  report ends `failed` with that reason; no narrative is written without the model
+- **Only a confirmed alert** gets a report (FR-7: after an operator confirms)
+- **Deviation (line 1, the query):** Phase A summarises the verification trace (`coc_trace`), which does not exist
+  because slice 12 is skipped. `Q_text` is made from the alert itself with a fixed template, no model: its setting
+  and event, e.g. "surveillance footage of a crime" for "Event coming: crime", "traffic footage of a crash" for
+  "Event coming: crash"; a rule alert uses its event type ("motion in a restricted zone")
+- **The window (line 3):** `R = 30 s`, timestamps in `[t − 30 s, t + 30 s]`, `t` the alert's segment time, on the
+  alert's own footage (`camera_id` or `video_id`). 30 s is the crime forecaster's window (D-68); a CCD clip is
+  shorter, so it is covered whole
+- **Retrieval (line 4), the three queries Phase A has:** `frame_vectors` with SigLIP 2's text vector of `Q_text`
+  (`K1 = 50`); `clip_vectors` with InternVideo2's text vector (`K2 = 50`); `clip_vectors` with the alert segment's own
+  clip vector `e_c*` (`K2 = 50`), skipped when that segment has none. An item found more than once keeps its best score
+- **Re-rank (lines 5–7):** `score = 0.5·sim + 0.3·temporal + 0.2·spatial`. `sim` is min–max scaled within each
+  query's list, as the three queries' cosines are on different scales; `temporal = 1 − |x.t − t| / R`; `spatial` is 1
+  on the alert's own camera or video, 0 otherwise (all 1 this week; slice 14 brings camera overlap). The weights are
+  chosen by hand, not tuned, and said so. **Top `N = 12`** kept
+- **Bins (lines 8–9):** 2 s, `floor(timestamp / 2 s)` as B.6 writes it (the ticket's "for example 5 s" gives way to
+  Phase A). Line 9's FOV filter keeps everything on one camera
+- **Citations (line 10):** `format(camera, timestamp)`: `[C3@14:05:02]` on a camera (wall-clock time), `[V12@0:34.5]`
+  on a video (minutes:seconds into it). The ticket's `[E3]` gives way to Phase A's format
+- **Synthesis (line 11), one call as B.6 writes it:** all kept frames (the stored frame image, long side 448 px),
+  each preceded by its citation id and time, in time order, with the dossier template (one opening line, then one
+  timeline line per bin) and the instruction "Cite every claim by [cite_id]; introduce no facts not in evidence".
+  If one call proves too slow or too long for the model, describing each bin by itself is a separate deviation,
+  recorded then
+- **Grounding rule:** each sentence must carry at least one citation id from the evidence. A sentence with none, or
+  citing an id not in the evidence, is **flagged** and shown as "not cited", never as fact. No second model checks
+  the first
+- **Stored with the report:** the model and its revision, the GPU, the time taken, `Q_text`, `R`, the weights and `N`
+- **Amended 15 Dec (OMNI-1303), details the build had to settle; Algorithm 6's steps unchanged:**
+  - **The footage and the time are the alert's frame's**, not the alert camera's: a replay alert (D-70) is on the
+    replay camera but points at a frame of the stored clip, which is where the evidence is. An alert whose frame was
+    pruned (`segment_id` empty) cannot be placed in time and its report fails, saying so
+  - **The window (line 3) is filtered on `captured_at`**, the indexed absolute time every point carries (a camera
+    frame's own time, a video frame's upload time plus its offset), plus the frame's `footage` key and the pinned
+    model; `timestamp_s` gives the closeness in time and the bins, within the one footage
+  - **Ties in the re-rank:** closer in time first, then the earlier frame
+  - **Citation ids:** a camera frame's wall-clock time in the cameras' zone (Asia/Jerusalem, as `pfm`'s rules). Two
+    frames that format to the same id (a camera stores several frames in a second) get `-2`, `-3`, in time order,
+    so every id is unique in the report: `[C2456@14:47:29-2]`
+  - **The query of a rule alert** is its event type in lower case ("sustained motion in zone")
+  - **No frame with vectors in the window:** the report fails, saying so; nothing is written without evidence
+  - **Stored with the report** under `generation.evidence`: `Q_text`, `R`, `K1`, `K2`, the weights, `N`, the bin
+    size, the footage, how many each search found, whether the alert frame had a clip vector, the bins
+- **Amended 16 Dec (OMNI-1304), details the writing stage had to settle; line 11 unchanged (one call):**
+  - **The ticket's "for each time bin" is met inside the one call:** the prompt groups the frames under "Bin 1",
+    "Bin 2"... (numbered in time order), and the template asks for one entry of one or two sentences per bin, each
+    sentence ending with the ids of the frames it describes. Each frame is preceded by `[cite_id]` and its time from
+    the alert (`t-5.1 s`); the alert's event and `Q_text` open the prompt
+  - **The answer is JSON** (`opening`, `timeline: [{bin, text}]`), held to that schema by vLLM's structured output
+    (`response_format: json_schema`), temperature 0, at most 1,024 tokens; an answer that is not that JSON fails
+    the report, saying so
+  - **Image size:** the long side is brought **down** to 448 px, never up: a live camera stores 320 × 240 frames,
+    sent as they are
+  - **A frame whose image is no longer stored** (retention) is left out of the prompt and listed with the report;
+    its citation stays. None left → the report fails
+  - **The grounding check's sentences:** a sentence ends at `.`, `!` or `?` outside brackets (an id such as
+    `V12@0:34.5` has a dot) and keeps the citation groups right after it ("A car stops. [C3@14:05:02]"); ids inside
+    one bracket may be separated by commas. The opening sentence is checked like the timeline's. A timeline entry
+    naming no bin of the prompt is kept (placed after the previous one) and checked; a bin the model skipped is
+    listed (`bins_undescribed`)
+  - **Stored:** the narrative (the opening line, then one line per entry); the timeline, each entry with its time
+    (its bin's first frame), its valid ids and its checked sentences (`grounded` true or false); under
+    `generation`: the backend, the model, its revision (`VLM_MODEL_REVISION`, kept equal to `modal_app.py`'s pin by
+    a test), the GPU, the model's own time and token counts, the frames and images sent, the opening's check and
+    the grounding summary (sentences, flagged, the flagged sentences)
+  - **The fake** (`VLM_BACKEND=fake`) writes one line per bin citing that bin's ids, opening with "Not written by a
+    vision-language model", `model = fake`, no image read: a report it writes says it was not generated, as the
+    ticket asks
+- **Amended 18 Dec (OMNI-1301), found at the first deploy (Ahmad):**
+  - **The GPU is a fallback list, `["L4", "A10G", "L40S"]`:** no L4 was free, so Modal now takes the first of the
+    three that is. All fit the 7B in bf16 (L4 and A10G 24 GB, L40S 48 GB); the model, its revision and vLLM's
+    settings are the same on each. The check's container got an **A10G** (`nvidia-smi`: NVIDIA A10, 23,028 MiB).
+    The container prints its GPU's name at each start, so a result can name the GPU it ran on; the report stores
+    `L4, A10G or L40S (Modal)`, and a measurement in `results.md` names the one it got
+  - **Cost by GPU** (Modal's prices on 18 Dec, per second, with the same 4 cores and 32 GiB): L4 $0.000206 →
+    about **$1.19 an hour** in all; A10G $0.000275 → about **$1.44**; L40S $0.000553 → about **$2.44**. Still
+    nothing while scaled to zero, still at most one container
+  - **The proxy token is scoped:** on our workspace a proxy token is tied to environments and starts with none, so
+    the endpoint refused it until `modal workspace proxy-tokens allow <token id> main` (the environment the app is
+    deployed in). The protection itself is unchanged
+- **Deviation (lines 5-7, the top N), 18 Dec (OMNI-1306, approved by Ahmad):** going down the re-rank's order, a
+  frame whose 2 s bin already holds **2** kept frames is passed over, until 12 are kept (`PER_BIN = 2`). Algorithm 6
+  keeps the top N as they come. **Why:** on held-out video the top 12 bunched next to the alert: alert 67
+  (`Shoplifting027`) kept 12 frames within 1.3 s, all in one bin, so the dossier could have only one timeline line
+  (K-49), and TC-7 failed on it as written (report 6, `results.md`). A stored video keeps several frames per tenth
+  of a second and the temporal weight favours those nearest the alert. **What stays:** the three searches, the
+  weights, `N = 12`, the bins and the citations; the order within the kept frames is still the score's. The
+  number in each bin is chosen by hand, not tuned. `generation.evidence.per_bin` records it with each report
+- **Amended 18 Dec (OMNI-1306), the citations are part of the answer:** each sentence of the JSON answer is
+  `{"text": …, "cite": [ids]}`, the opening one sentence and each timeline entry `{"bin", "sentences": […]}`, and
+  vLLM's structured output limits `cite`'s items to **this report's citation ids** (an enum in the schema). The
+  stored text is each sentence followed by its ids in brackets, as before, and the grounding check reads it as
+  before. **Why:** with the ids asked for inside the text, Qwen2.5-VL-7B wrote none: 3 of 3 sentences uncited on
+  alert 67 as written (report 6), and 8 of 8 with the per-bin limit (an unstored run). **What stays honest:** the
+  list may be **empty**, so a sentence the model leaves uncited is still flagged "not cited"; ids the model writes
+  into the text itself are still read and checked. What the schema cannot check, and nothing else does (no second
+  model, as decided), is whether a cited frame shows what its sentence says
+- **Privacy:** frames are sent only to our own deployment on Modal (above), over HTTPS, never to an outside model
+  API; Modal runs the container as Google Cloud would have run the VM. The keys live in `.env`, never in the
+  repository
 

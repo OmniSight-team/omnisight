@@ -39,6 +39,9 @@ are in `known-issues.md`; how the work went is in `context/`.
 | Live alert to an agent (OMNI-1503; FR-8, D-73) | A new alert reaches a subscribed MCP agent in < 2 s; a revoked key is cut off at once; over 60 calls a minute refused | **Median 0.62-0.68 s, max 1.06 s** (20 synthetic alerts, 2 runs); stream ended **0.93 s** after revoking; 61st call in a row refused with the agreed answer | **Pass** (preliminary: one machine, synthetic alerts) | 2026-12-17 | OMNI-1503 |
 | TC-8 · All capabilities through MCP, with live alerts (OMNI-1505; FR-8, D-73) | A test agent using only a stock MCP client finds the three tools and the live resource with valid schemas, gets a well-formed answer from each, receives a synthetic alert over the live stream (< 2 s, D-73), and is stopped at once by revoking its key | **All 12 checks passed** (warm runs 3 and 4): 6 schemas valid, every answer valid against its tool's schema; **20 of 20 alerts** received, **median 0.640 s, max 1.105 s**; stream ended **0.92 s** after the revoke, next call `invalid or revoked key`. Runs 1-2, right after a Docker restart, failed only search (ai_workers still loading, K-26) | **Pass** (preliminary: one machine, synthetic alerts) | 2026-12-20 | OMNI-1505 |
 | NFR-6a · One service swapped behind its interface (OMNI-1505) | The query service replaced by a fake answering the same contract; the MCP tools unchanged; the same tests pass | The same TC-8 agent (`run_tc8`), unchanged, **passed all 12 checks** against the same MCP server with `FakeQueryService` (no database, model or index); the tools an agent sees have the **same fingerprint** (`fe8f0f86247398c7`) as on the stack; the 29 earlier MCP tests also run on fakes (33 pass) | **Pass** | 2026-12-20 | OMNI-1505 |
+| Report model on Modal (OMNI-1301, D-74; no Phase A target) | Qwen2.5-VL-7B answers from the laptop through our own Modal endpoint: a sensible description of 8 held-out frames; time per call cold, warm p50, max | Served `Qwen/Qwen2.5-VL-7B-Instruct` on an **A10G**; **warm p50 1.13 s, max 1.38 s** (8 frames at 448 px, 5 calls). **Cold: not measured** (call 1 was warm; skipped, Ahmad 18 Dec) | **Pass** warm; cold not measured | 2026-12-18 | OMNI-1301 |
+| TC-7, first half, Algorithm 6 as written (OMNI-1306, D-74) | A report on a confirmed alert from a held-out clip is a structured dossier, every event timestamped and cited; time to generate recorded | Alert 67 (UCF-Crime `Shoplifting027`, held-out), report 6: **3 of 3 sentences cite nothing** (all flagged "not cited"); 12 evidence frames in **one** 2 s bin → one timeline line. **17.7 s** request to done (model call 4.67 s, warm), Qwen2.5-VL-7B on an A10G | **Fail** (no citation; one bin, K-49) | 2026-12-18 | OMNI-1306 |
+| TC-7, first half, with D-74's per-bin limit and cited answer (OMNI-1306) | As above | Alert 66 (CCD `000284`, held-out), report 7: **5 of 5 sentences cited**, 3 timeline lines, each timestamped; 6 frames in 3 bins. **17.4 s** request to done (model call 13.63 s, warm), A10G. Alert 67 the same way, **unstored** exploration: 8 of 8 cited, 7 bins over -1.9 to +25.3 s. Alert 67 stored with the same pipeline, report 8: **5 of 5 cited**, 4 timeline lines from 7 bins, **26.4 s** in the reporter (model call 18.0 s, warm), A10G. Content read against the frames: mostly right, one claim not visible (report 7) | **Pass** on two stored held-out alerts (reports 7 and 8) | 2026-12-18 | OMNI-1306 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
 | Lead-up windows (data for SM-2, SM-3, SM-4; no Phase A target) | Every timed event has its windows or a recorded reason; exported and hashed | UCF-Crime 680 positive per L (30 s, 60 s), 950 negative per L; 67% / 84% shortened; 54 events at 0 s, 216 untimed, 16 second intervals skipped. CCD 1,500 positive (3.0-4.9 s), 3,000 negative. SHA-256 recorded | **Derived** (D-24); hand check pending (OMNI-609) | 2026-10-09 | OMNI-607 |
@@ -3331,3 +3334,106 @@ one field from the search answer fails TC-8 at search (and analysis, not tried),
 **Not covered:** alerts raised by the scorer itself (inserted into the table, as in OMNI-1503); more than one agent at
 once; an agent from another machine; `https://localhost` (K-45). The swap is at the MCP server's backend interface,
 not a second real implementation of the query service. One machine, 20 timed alerts from warm runs: preliminary.
+
+## OMNI-1301 · The report model on Modal, called from the laptop · 2026-12-18
+
+`scripts/check_vlm.py` from the laptop against our Modal deployment (`services/reporter/modal_app.py`: vLLM 0.21.0,
+`Qwen/Qwen2.5-VL-7B-Instruct` @ `cc594898…`, bf16), run by Ahmad: 8 frames spread over the held-out UCF-Crime clip
+`Shoplifting027_x264.mp4`, long side 448 px, JPEG, one chat call per run, 6 runs.
+
+- **Served model:** `/v1/models` lists `Qwen/Qwen2.5-VL-7B-Instruct`
+- **GPU:** an **A10G** (`nvidia-smi` in the running container: NVIDIA A10, 23,028 MiB). The fallback list is L4 →
+  A10G → L40S (D-74, amended 18 Dec); no L4 was free
+- **Time per call, warm:** p50 **1.13 s**, max **1.38 s** (the script's calls 2-6)
+- **Cold start: not measured.** Call 1 was warm too (a container was already up), so the run has no cold call.
+  Skipped (Ahmad, 18 Dec): no cold-start number exists for this deployment
+
+**Not covered:** the cold start; the description's text is not recorded here (it was printed, not saved); a run on
+an L4 or an L40S; one run of 6 calls, one clip: preliminary.
+
+## OMNI-1306 · TC-7, first half: alert 67 with Algorithm 6 as written · 2026-12-18
+
+The running stack on this laptop, `VLM_BACKEND=openai`: our Modal deployment, `Qwen/Qwen2.5-VL-7B-Instruct` @
+`cc594898…`, vLLM 0.21.0, on an **A10G** (`nvidia-smi` in the serving container: NVIDIA A10, 23,028 MiB; a warm
+container). D-74 as written: `R` 30 s, `K1 = K2 = 50`, weights 0.5 / 0.3 / 0.2, top 12, 2 s bins, one model call,
+structured output, temperature 0.
+
+- **The alert:** 67, the forecaster's "Event coming: crime" on the held-out UCF-Crime clip `Shoplifting027_x264.mp4`
+  (video 3247) at 15.6 s, replayed on camera "Demo · shoplifting (replay)"; confirmed by the operator, then
+  **Generate report** on the Alerts page → report 6
+- **Evidence:** the three searches found 50 / 50 / 50; the 12 kept frames lie from **14.4 s to 15.7 s** (-1.1 s to
+  +0.1 s from the alert), all in **one** 2 s bin (K-49)
+- **The account** (1,705 prompt tokens, 68 completion tokens):
+  - opening: "A man walks through a jewelry store, passing by displays of necklaces and earrings."
+  - 0:14.4: "A man wearing a dark shirt and light-colored shorts walks past a display case filled with necklaces and
+    earrings. He appears to be looking around the store."
+- **Grounding:** **3 of 3 sentences carry no citation**, so all three are flagged and shown "not cited". The model
+  followed the JSON shape but not "end every sentence with the citation ids". What it says matches the frames
+  (a man in a dark shirt and light shorts at the jewellery counters), but nothing ties a sentence to a frame
+- **Time:** **17.7 s** from the request to `done` (what the operator waits); the reporter's run 16.84 s, of which
+  the model's call **4.67 s** (warm) and the evidence (two text encodings on the laptop's CPU, three searches) the rest
+- **TC-7 check** (`python -m reporter.tc7 6`): **FAIL**, "3 of 3 sentences not cited"
+- Screenshots: the confirmed alert with **Generate report**, the report (both in OMNI-1306's context note)
+
+**Result: TC-7's first half fails on alert 67 with Algorithm 6 and D-74 as written:** no sentence is cited, and the
+evidence covers 1.3 s, so the "timeline" is one line. **Not covered:** a cold start (the container was warm); a
+second alert (next, with D-74's per-bin limit); one run: preliminary.
+
+## OMNI-1306 · TC-7, first half: with the per-bin limit and the cited answer · 2026-12-18
+
+The same stack, model and GPU as the entry above (the same warm A10G container, `nvidia-smi`: NVIDIA A10). After
+report 6, two changes, both in D-74 (18 Dec): the top 12 take **at most 2 frames per 2 s bin** (a deviation from
+Algorithm 6, approved), and each sentence's citations are a `cite` list in the structured answer, limited to the
+report's ids and allowed to be empty (an amendment).
+
+**Alert 66, stored (report 7):** the forecaster's "Event coming: crash" on the held-out CCD clip `000284.mp4`
+(video 3246) at 1.5 s (crash at 4.6 s), replayed on "Demo · crash (replay)"; confirmed, then **Generate report**.
+
+- **Evidence:** 40 / 40 / 40 found; **6** frames kept (the short clip has no more in reach of the limit), 1.0 s to
+  4.9 s, in 3 bins
+- **The account** (1,308 prompt tokens, 367 completion tokens):
+  - opening: "A car is driving down a street when a red vehicle suddenly appears in front of it." [0:01.0, 0:01.5]
+  - 0:01.0: "The scene shows a street with trees lining both sides and a white car on the right side of the road."
+    [0:01.0, 0:01.5]
+  - 0:02.0: "The white car continues to drive forward, maintaining its lane position." [0:02.0, 0:02.4] "A red
+    vehicle enters the frame from the left side, moving towards the center of the road." [0:02.0, 0:02.4]
+  - 0:04.8: "The red vehicle is now closer to the center of the road, directly ahead of the white car." [0:04.8,
+    0:04.9]
+- **Grounding:** 5 of 5 sentences cite frames of the evidence; 0 flagged. **Read against the frames by eye:** the
+  tree-lined street, the white car on the right and red cars far ahead at 4.8-4.9 s are there; a red vehicle
+  "entering from the left" at 2.0-2.4 s is **not visible** in those two frames; the white car cutting in (the
+  crash) is not described. The grounding check cannot see this (D-74: no second model)
+- **Time:** **17.4 s** request to done; reporter 15.56 s, the model's call **13.63 s** (warm; a larger answer
+  than report 6's, as each sentence carries its list)
+- **TC-7 check** (`python -m reporter.tc7 6 7`): report 7 **PASS**; report 6 FAIL (above)
+
+**Alert 67 the same way, not stored (exploration):** its report already exists (report 6), and the API returns that
+one again, so the whole pipeline was run inside the reporter's image without storing: 12 frames in **7 bins**, -1.9 s
+to +25.3 s (now reaching the shoplifting at about 36 s into the clip); **8 of 8 sentences cited**, 0 flagged; model
+call 18.4 s. Before the `cite` list (the limit only): 8 of 8 uncited. The text: a person in shorts and a dark shirt
+walks past the jewellery displays, stops to look, turns back, "reaches the counter and interacts with someone
+there", walks away.
+
+- Screenshots: `docs/evidence/reports/` (confirmed alerts with Generate, the progress while waiting and while
+  writing, report 7, report 6, the list)
+
+**Alert 67, stored (report 8):** the API returns report 6 for alert 67 again (one report per alert unless it failed),
+so report 8 was queued for alert 67 straight into the stack's database (`INSERT INTO reports (alert_id, status,
+generated_by) VALUES (67, 'queued', ...)`); the reporter then ran it exactly as it runs a report asked for in the
+page. The same warm A10G container (`nvidia-smi`: NVIDIA A10).
+
+- **Evidence:** 12 frames in **7 bins** (bins 6, 7, 10, 16, 17, 19, 20 of the window), 0:13.6 to 0:40.9 of the clip
+- **The account** (1,854 prompt tokens, 506 completion tokens): opening "A person walks through a store, interacting
+  with items on display." [10 ids]; 0:13.6 "A person wearing shorts and a dark shirt walks past a display of
+  jewelry."; 0:15.6 "The person continues walking, moving further into the store."; 0:33.6 "The person stops near
+  a counter, appearing to interact with something on it."; 0:39.4 "The person then walks back towards the display
+  of jewelry, continuing their interaction with the items." Each line cites the frames of its own bins
+- **Grounding:** 5 of 5 sentences cited, 0 flagged. Not read against the frames by eye; it never names the theft
+- **Time:** reporter **26.42 s** (the model's call **18.0 s**, warm); 27.5 s from the row's creation to done. No
+  request through the API, so this is not a click-to-done time
+- **TC-7 check** (`python -m reporter.tc7 8 7 6`): reports 8 and 7 **PASS**, report 6 FAIL
+
+**Result:** with D-74 as amended, a report on a held-out alert is a structured dossier, every line timestamped and
+every sentence cited, on two stored held-out alerts (reports 7 and 8), in about 17 to 26 s with a warm model.
+**Not covered:** report 8 was queued in the database, not through Generate; the cold start; whether each cited frame shows its sentence (one sentence of
+report 7 does not); one run each, one GPU: preliminary.

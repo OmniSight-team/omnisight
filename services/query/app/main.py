@@ -23,6 +23,7 @@ from app.integrations import router as integrations_router
 from app.logging_conf import configure_logging
 from app.metrics import router as metrics_router
 from app.nav import router as nav_router
+from app.reports import router as reports_router
 from app.search import router as search_router
 from app.settings import settings
 from app.videos import router as videos_router
@@ -82,6 +83,7 @@ app.include_router(nav_router)
 app.include_router(search_router)
 app.include_router(videos_router)
 app.include_router(windows_router)
+app.include_router(reports_router)
 
 
 @app.middleware("http")

@@ -323,6 +323,35 @@ services:
     depends_on:
       - query
 
+  # --- Slice 13 · incident reports (Ahmad, OMNI-1302, D-74) ---
+  # Writes the reports asked for through `POST /reports/generate`, one at a time, from the database.
+  # No port. The source is mounted, as pfm's is: `docker compose restart reporter` picks up a change.
+  reporter:
+    build:
+      context: .
+      dockerfile: services/reporter/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      # OMNI-1303: the evidence comes from both vector collections; the query's text vectors from ai-workers
+      # (not in depends_on, as for query: without it a report fails, saying the text encoder is not reachable).
+      QDRANT_HOST: qdrant
+      AI_WORKERS_BASE_URL: http://ai-workers:8000
+      # OMNI-1304: the narrative's model (D-74). VLM_URL, VLM_MODEL and VLM_API_KEY come from .env; set
+      # VLM_BACKEND=fake there to write reports with the fake until the Modal endpoint works.
+    volumes:
+      - ./services/common:/workspace/services/common
+      - ./services/reporter:/workspace/services/reporter
+      # The evidence frames' images, sent to the model at 448 px (read only).
+      - frame_storage:/data/frames:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   frontend_node_modules:

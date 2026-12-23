@@ -479,3 +479,67 @@ class ApiRequest(Base):
     latency_ms: Mapped[float] = mapped_column(Float, nullable=False)
     status: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+# --- Slice 13 · incident reports (Ahmad, OMNI-1302, D-74) ---
+# Kept together at the end of the file (week-12 shared rules), so this block merges cleanly.
+from omnisight_common.reports import ReportStatus
+
+
+class Report(Base):
+    """An incident report on a confirmed alert (FR-7, Algorithm 6). Asked for through the API, written in the
+    background by `reporter`, which moves `status` along `ReportStatus` and fills the rest. The ticket's columns
+    plus `timeline` (the account, sentence by sentence, with their citation ids), `error` (why it failed),
+    `generation` (what D-74 stores with a report: the model and its revision, the GPU, the time taken, `Q_text`,
+    `R`, the weights, `N`) and `finished_at` (when it reached `done` or `failed`). `finalised_at` is slice 14's
+    (an analyst finalising an edited report)."""
+
+    __tablename__ = "reports"
+    __table_args__ = (
+        CheckConstraint(
+            "(status IN ('done', 'failed')) = (finished_at IS NOT NULL)", name="ck_reports_finished_when_final"
+        ),
+        CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="ck_reports_error_when_failed"),
+        Index("ix_reports_status_id", "status", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # A report goes with its alert (and so with a deleted video, as alerts do).
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id", ondelete="CASCADE"), nullable=False, index=True)
+    status: Mapped[ReportStatus] = mapped_column(
+        _enum_column(ReportStatus, "report_status"), nullable=False, default=ReportStatus.QUEUED,
+        server_default="queued",
+    )
+    narrative: Mapped[str | None] = mapped_column(String)
+    # [{"t": seconds, "text": "...", "citation_ids": ["C3@14:05:02", ...]}, ...], in time order.
+    timeline: Mapped[list | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(String)
+    # Who asked for it. SET NULL: deleting a user must not delete the record.
+    generated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # The model that wrote it, e.g. "Qwen/Qwen2.5-VL-7B-Instruct@cc594898" or "fake".
+    model: Mapped[str | None] = mapped_column(String)
+    generation: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finalised_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReportCitation(Base):
+    """One evidence frame of a report, with its citation id (D-74: `[C3@14:05:02]` on a camera, `[V12@0:34.5]` on a
+    video). The ticket's columns plus `cite_id` and `video_id` (an alert can be on a video, not a camera)."""
+
+    __tablename__ = "report_citations"
+    __table_args__ = (
+        UniqueConstraint("report_id", "cite_id", name="uq_report_citations_report_cite"),
+        CheckConstraint("(camera_id IS NULL) <> (video_id IS NULL)", name="ck_report_citations_camera_or_video"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    report_id: Mapped[int] = mapped_column(ForeignKey("reports.id", ondelete="CASCADE"), nullable=False, index=True)
+    cite_id: Mapped[str] = mapped_column(String, nullable=False)
+    # SET NULL: pruning old live frames (slice 16) must not delete the report that cited them.
+    segment_id: Mapped[int | None] = mapped_column(ForeignKey("segments.id", ondelete="SET NULL"))
+    camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id"))
+    video_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
+    timestamp_s: Mapped[float] = mapped_column(Float, nullable=False)
+    # Its place after the re-rank (1 = best), Algorithm 6 line 7.
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
