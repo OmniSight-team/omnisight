@@ -187,6 +187,7 @@ function Done({ report }: { report: Report }) {
   const video = report.citations.find((c) => c.video_id !== null);
   const footage = onVideo && video ? (video.video ?? `Video ${video.video_id}`) : footageName(report);
   const opening = g.opening ?? [];
+  const headline = g.headline ?? [];
   const grounding = g.grounding;
   const fake = report.model === "fake" || g.backend === "fake";
   const window =
@@ -229,6 +230,20 @@ function Done({ report }: { report: Report }) {
           </>
         )}
       </dl>
+
+      {headline.length > 0 && (
+        <section aria-label="Headline" className="rounded-lg border border-ns-line bg-ns-panel px-5 py-4">
+          <p className="text-[13px] text-ns-muted">Headline</p>
+          <p className="mt-1 text-xl leading-snug font-semibold">
+            <Sentences sentences={headline} known={known} onOpen={onOpen} />
+          </p>
+          {headline.some((s) => s.claims_nothing) && (
+            <p className="mt-1 text-[13px] text-ns-muted">
+              The model found nothing in the evidence frames that shows what happened, so it names no event.
+            </p>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="account" className="space-y-3">
         <h2 id="account" className="text-lg font-semibold">

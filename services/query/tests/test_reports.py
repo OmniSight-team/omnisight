@@ -360,3 +360,19 @@ def test_citation_footage_roles_operators_and_analysts_only(footage, stored):
         assert client.get(path).status_code == 401, path
         assert client.get(path, headers=_headers(Role.ADMIN)).status_code == 403, path
         assert client.get(path, headers=_headers(Role.OPERATOR)).status_code == 200, path
+
+
+def test_the_headline_is_in_the_report_and_the_list(footage):
+    """OMNI-1402: the headline `reporter` stored, in the report and in the list; none on a running report."""
+    report_id = _generate(footage["camera"]).json()["report_id"]
+    headers = _headers(Role.ANALYST)
+    assert client.get(f"/reports/{report_id}", headers=headers).json()["headline"] is None
+    _finish(report_id, footage)
+    with SessionLocal() as s:
+        s.get(Report, report_id).headline = "A person leaves the shop. [C1@14:00:04]"
+        s.commit()
+
+    assert client.get(f"/reports/{report_id}", headers=headers).json()["headline"] == (
+        "A person leaves the shop. [C1@14:00:04]")
+    listed = [r for r in client.get("/reports", headers=headers).json() if r["id"] == report_id]
+    assert listed[0]["headline"] == "A person leaves the shop. [C1@14:00:04]"

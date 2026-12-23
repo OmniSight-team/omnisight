@@ -294,3 +294,60 @@ def test_citations_are_part_of_the_answer_and_limited_to_the_evidence(alert, tmp
     assert [[s["grounded"] for s in e["sentences"]] for e in written.timeline] == [[True, False], [True]]
     assert written.timeline[0]["citation_ids"] == ["C7@10:00:58", "C7@10:00:59"]
     assert written.generation["grounding"]["flagged_sentences"] == ["Someone else may be outside."]
+
+
+# --- OMNI-1402: the report names the event (D-75) ---
+
+
+def test_the_headline_is_asked_for_last_with_the_alert_only_a_hint(alert, tmp_path, monkeypatch):
+    post = _Post({"opening": {"text": "A person crosses the shop.", "cite": ["C7@10:00:58"]},
+                  "timeline": [{"bin": 1, "sentences": [{"text": "A person stands.", "cite": ["C7@10:00:58"]}]}],
+                  "headline": {"text": "A person takes an item from the shelf.", "cite": ["C7@10:01:00"]}})
+    monkeypatch.setattr(narrative.httpx, "post", post)
+
+    written = NarrativeStage(_backend(), BIN_S).write(engine, Job(alert["report"], alert["alert"]), _evidence(tmp_path))
+
+    body = post.calls[0]["json"]
+    schema_ = body["response_format"]["json_schema"]["schema"]
+    assert list(schema_["properties"]) == ["opening", "timeline", "headline"]
+    assert schema_["required"] == ["opening", "timeline", "headline"]
+    assert schema_["properties"]["timeline"]["maxItems"] == 3  # one entry per bin at most
+    assert schema_["properties"]["headline"]["properties"]["cite"]["items"]["enum"] == [e.cite_id for e in _evidence()]
+    prompt = body["messages"][1]["content"][0]["text"]
+    assert "only a hint and may be wrong" in prompt and '"Unclear from the evidence"' in prompt
+    assert written.headline == "A person takes an item from the shelf. [C7@10:01:00]"
+    assert written.generation["headline"] == [{"text": written.headline, "citation_ids": ["C7@10:01:00"],
+                                               "grounded": True}]
+    assert written.generation["grounding"]["sentences"] == 3 and written.generation["grounding"]["flagged"] == 0
+
+
+@pytest.mark.parametrize(("headline", "grounded", "flagged"), [
+    ({"text": "A car hits a pedestrian.", "cite": []}, False, 1),  # names an event, cites nothing: flagged
+    ({"text": "Unclear from the evidence", "cite": []}, True, 0),  # the fixed line claims nothing
+    ({"text": "Unclear from the evidence.", "cite": []}, True, 0),
+    ({"text": "A car hits a pedestrian.", "cite": ["C7@09:00:00"]}, False, 1),  # an id not in the evidence
+])
+def test_the_headline_is_checked_like_any_sentence(alert, tmp_path, monkeypatch, headline, grounded, flagged):
+    monkeypatch.setattr(narrative.httpx, "post", _Post({
+        "opening": {"text": "A person crosses.", "cite": ["C7@10:00:58"]}, "timeline": [], "headline": headline}))
+
+    written = NarrativeStage(_backend(), BIN_S).write(engine, Job(alert["report"], alert["alert"]), _evidence(tmp_path))
+
+    [checked] = written.generation["headline"]
+    assert checked["grounded"] is grounded
+    assert written.generation["grounding"]["flagged"] == flagged
+    assert checked.get("claims_nothing", False) is (headline["text"].startswith("Unclear"))
+
+
+def test_the_worker_stores_the_headline(alert):
+    stage = NarrativeStage(FakeBackend(), BIN_S)
+
+    class Stages:
+        gather = _Gather(_evidence(camera=alert["camera"])).gather
+        write = stage.write
+
+    Worker(engine, Stages()).run_one()
+
+    with engine.connect() as conn:
+        headline = conn.execute(text("SELECT headline FROM reports WHERE id = :r"), {"r": alert["report"]}).scalar_one()
+    assert headline == "Fake model: no event named. [C7@10:00:58]"

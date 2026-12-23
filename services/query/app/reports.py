@@ -110,6 +110,8 @@ class ReportSummary(BaseModel):
     generated_by_email: str | None
     created_at: datetime
     finished_at: datetime | None
+    # OMNI-1402: what happened, in one line with its citations; None before it existed or while running.
+    headline: str | None = None
 
 
 class ReportOut(ReportSummary):
@@ -142,7 +144,7 @@ def _summary_fields(row) -> dict:
     return {
         "id": r.id, "alert_id": r.alert_id, "status": r.status, "event_type": event_type, "camera_id": camera_id,
         "camera_name": camera_name, "video_id": video_id, "video_name": video_name, "generated_by_email": asker,
-        "created_at": r.created_at, "finished_at": r.finished_at,
+        "created_at": r.created_at, "finished_at": r.finished_at, "headline": r.headline,
     }
 
 

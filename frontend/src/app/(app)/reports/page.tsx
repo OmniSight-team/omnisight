@@ -13,7 +13,7 @@ import {
   listReports,
 } from "@/lib/api-client";
 
-import { CONTROL, PAGE, RUNNING, STATUS, StatusPill, ago, eventName, exact, footageName } from "./shared";
+import { CONTROL, PAGE, RUNNING, STATUS, StatusPill, ago, eventName, exact, footageName, plainHeadline } from "./shared";
 
 // The reports list (OMNI-1305, FR-7): every report generated, newest first, searchable by the day it was asked
 // for and by camera. Refreshed every 3 s while one is still being written, so it turns "Ready" by itself.
@@ -144,6 +144,9 @@ export default function ReportsPage() {
                     {" "}
                     · {report.video_id !== null ? "Video" : "Camera"} · {footageName(report)}
                   </span>
+                  {report.headline && (
+                    <span className="mt-0.5 block text-sm text-ns-soft">{plainHeadline(report.headline)}</span>
+                  )}
                 </span>
                 <StatusPill status={report.status} />
                 <span className="text-sm text-ns-muted">{report.generated_by_email ?? "a former user"}</span>

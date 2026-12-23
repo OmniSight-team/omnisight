@@ -2338,3 +2338,16 @@ stays unless it is named here.
   flagged sentences, and "edited by … on …" / "finalised by … on …" when so. An edited report prints the edited
   text and says the model's original is kept in the system. Made on each request, not stored; anyone who may read
   a report may download it
+- **Amended 23 Dec (OMNI-1402), the headline as built:**
+  - **Written last, shown first:** in the JSON answer the headline comes **after** the timeline (the schema's
+    order is the order the model writes in), so it names the event from what it has just described, not before
+    looking. It is still shown at the top of the report, in the list and in the PDF
+  - **The timeline holds at most one entry per bin** (`maxItems` = the prompt's bins). **Why:** with the headline
+    after it, Qwen2.5-VL-7B kept inventing bins on alert 66 (bins 4, 5, 6... of a 3-bin prompt) until the 1,024
+    tokens ran out, never reaching the headline, and the report failed "not the dossier asked for" (report 12).
+    With the limit the same call ended in 452 tokens. The ids were already limited to the evidence the same way
+  - **The hint, as worded:** "An automatic detector raised an alert for: Event coming: crime (surveillance
+    footage of a crime). This is only a hint and may be wrong: name an event only if the frames show it." No
+    example headline is given, so no event is suggested to the model
+  - **Stored:** the headline text with its ids in brackets in `reports.headline` (a new column), its check in
+    `generation.headline`; it counts in the grounding summary and in `reporter.tc7`'s "every sentence cited"

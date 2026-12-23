@@ -822,6 +822,8 @@ export interface ReportSummary {
   generated_by_email: string | null;
   created_at: string;
   finished_at: string | null;
+  // OMNI-1402: what happened, in one line with its citations; null on an older report or while it runs.
+  headline: string | null;
 }
 
 // One sentence and its grounding check: `grounded` is false when it cites nothing or a frame outside the evidence.
@@ -829,6 +831,8 @@ export interface CheckedSentence {
   text: string;
   citation_ids: string[];
   grounded: boolean;
+  // The headline "Unclear from the evidence": it claims nothing, so it needs no citation (D-75).
+  claims_nothing?: boolean;
 }
 
 export interface TimelineItem {
@@ -877,6 +881,7 @@ export interface ReportGeneration {
   model_seconds?: number;
   seconds?: number;
   opening?: CheckedSentence[];
+  headline?: CheckedSentence[];
   grounding?: { sentences: number; flagged: number; flagged_sentences: string[]; bins_undescribed?: number[] };
   evidence?: { q_text?: string; R_s?: number; footage?: string; alert_timestamp_s?: number; N?: number; bin_s?: number };
 }

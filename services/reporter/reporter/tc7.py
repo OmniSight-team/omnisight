@@ -10,7 +10,8 @@ inside the stack after generating the reports from the Alerts page:
 A report passes when: it is `done`; a vision-language model wrote it (not the fake); it has an opening line and
 at least one timeline entry; every entry has a time and at least one sentence; every sentence (the opening's
 too) is grounded, i.e. cites at least one id and only ids of the report's evidence; every cited id is a stored
-citation. The time to generate is recorded three ways: from the request to the end (what the operator waits),
+citation. From OMNI-1402 (D-75) the headline is one of those sentences ("Unclear from the evidence" claims nothing
+and passes); a report made before it has none, and is not failed for that. The time to generate is recorded three ways: from the request to the end (what the operator waits),
 the reporter's own run, and the model's call alone.
 """
 
@@ -36,9 +37,10 @@ CITATIONS = text("SELECT cite_id FROM report_citations WHERE report_id = :id")
 
 def check(row, stored: set[str]) -> dict:
     g = row["generation"] or {}
+    headline = g.get("headline") or []
     opening = g.get("opening") or []
     timeline = row["timeline"] or []
-    sentences = opening + [s for e in timeline for s in e.get("sentences", [])]
+    sentences = headline + opening + [s for e in timeline for s in e.get("sentences", [])]
     cited = {i for s in sentences for i in s["citation_ids"]}
     problems = []
     if row["status"] != "done":
@@ -72,6 +74,7 @@ def check(row, stored: set[str]) -> dict:
         "evidence_frames": len(stored), "bins": len((g.get("evidence") or {}).get("bins", [])),
         "timeline_entries": len(timeline), "sentences": len(sentences), "flagged": flagged,
         "bins_undescribed": (g.get("grounding") or {}).get("bins_undescribed"),
+        "headline": " ".join(s["text"] for s in headline) or None,
         "narrative": row["narrative"],
     }
 
@@ -100,6 +103,8 @@ def main(argv: list[str]) -> int:
               f"reporter {r['seconds_reporter']} s, model call {r['seconds_model']} s")
         print(f"  {r['evidence_frames']} frames in {r['bins']} bins -> {r['timeline_entries']} timeline entries, "
               f"{r['sentences']} sentences, {len(r['flagged'])} not cited")
+        if r["headline"]:
+            print(f"  HEADLINE: {r['headline']}")
         print("  " + (r["narrative"] or "").replace("\n", "\n  "))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as out:

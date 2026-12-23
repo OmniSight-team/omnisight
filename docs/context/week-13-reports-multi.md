@@ -115,3 +115,61 @@ a sentence, the operator has to see the footage at the cited moment, beside the 
 
 Citations open the footage at that moment, for a video and for a camera (as its stored frames), with "footage not
 available" when it is gone. Seen working in Chrome on reports 4 (camera) and 8 (video).
+
+---
+
+## OMNI-1402 · The report names the event
+
+### Why this ticket exists
+
+Reports 7 and 8 describe the frames but never say what happened: #67's never names the theft, #66's never the
+crash. The ticket adds one line that names the event, held to the same rule as every sentence: only from the cited
+frames, cited or flagged.
+
+### What was done
+
+2026-12-23.
+
+- **Reporter** (`narrative.py`): the JSON answer gets `headline: {text, cite}` after the timeline; the prompt now
+  opens with the alert as a hint ("only a hint and may be wrong: name an event only if the frames show it") and
+  asks for exactly "Unclear from the evidence" with no ids when the frames do not show what happened.
+  `ground_headline` checks it like any sentence, except that fixed line (`claims_nothing`). The fake writes
+  "Fake model: no event named." The grounding summary counts the headline
+- **Stored** in a new column `reports.headline` (migration `a7d2e9c4f1b3`, applied to the stack), its check in
+  `generation.headline`. `reporter.tc7` counts it among "every sentence cited" and prints it
+- **API and pages:** `headline` in the report and in the list; the Report page shows it in a box above "What
+  happened" (citations clickable, "not cited" when flagged, a note under "Unclear from the evidence"); the list
+  shows it under each report's title, without its ids
+- **Written last, not first (changes D-75 as written this morning):** the model names the event after describing
+  the bins, so it decides from what it has written, not before looking. Recorded as a D-75 amendment
+- **The loop and its fix:** with the headline after the timeline, #66's answer ran out of tokens: the model went
+  on writing bins 4, 5, 6... of a 3-bin prompt (a probe in the reporter's container, nothing stored, showed
+  1,024 completion tokens and the raw text). Fix: `maxItems` = the number of bins on the timeline array; the same
+  probe then ended in 452 tokens. D-75 amendment
+- **The Modal cold start fails a report (K-50):** the first two reports (9, 10) failed at once with 503 "no
+  upstreams available": the endpoint was scaled to zero and Modal does not hold the request while it starts
+  (about 80 s, polled `/v1/models` every 15 s). Not fixed here (outside the ticket); `known-issues.md`
+- **The runs, all queued straight into `reports`** (the API returns the existing report for an alert, as for report
+  8): 9 (#67) and 10 (#66) failed cold; 11 (#67, before `maxItems`) done, headline "Person inspects store displays
+  and interacts with staff." uncited; 12 (#66, before `maxItems`) failed on the loop; **13 (#67) and 14 (#66)** with
+  the final code. Reports 7 and 8 untouched
+
+### Verification performed
+
+- `uv run pytest services/reporter/tests`: 37 passed (new: the schema's order, `required` and `maxItems`, the hint
+  and the fixed line in the prompt; the headline checked like a sentence, four cases; the worker stores it)
+- `uv run pytest services/query/tests/test_reports.py`: 16 passed (new: the headline in the report and the list)
+- `python -m reporter.tc7 13 14 8 7`: 13 **FAIL** (its headline uncited), 14, 8, 7 **PASS**
+- In Chrome: report 13 shows "not cited" on "Person exits the store", report 14 "Unclear from the evidence" with its
+  note, the list shows both headlines
+
+### Not verified
+
+- Each cited frame against its sentence, by eye
+- More than one run per alert; the cold start's time (K-50)
+
+### Result
+
+The headline is built: asked for, checked, stored, shown. On the two held-out alerts it **does not name the
+event**: #67 "Person exits the store" (uncited, flagged), #66 "Unclear from the evidence". Recorded in
+`results.md` as it came.

@@ -42,6 +42,7 @@ are in `known-issues.md`; how the work went is in `context/`.
 | Report model on Modal (OMNI-1301, D-74; no Phase A target) | Qwen2.5-VL-7B answers from the laptop through our own Modal endpoint: a sensible description of 8 held-out frames; time per call cold, warm p50, max | Served `Qwen/Qwen2.5-VL-7B-Instruct` on an **A10G**; **warm p50 1.13 s, max 1.38 s** (8 frames at 448 px, 5 calls). **Cold: not measured** (call 1 was warm; skipped, Ahmad 18 Dec) | **Pass** warm; cold not measured | 2026-12-18 | OMNI-1301 |
 | TC-7, first half, Algorithm 6 as written (OMNI-1306, D-74) | A report on a confirmed alert from a held-out clip is a structured dossier, every event timestamped and cited; time to generate recorded | Alert 67 (UCF-Crime `Shoplifting027`, held-out), report 6: **3 of 3 sentences cite nothing** (all flagged "not cited"); 12 evidence frames in **one** 2 s bin → one timeline line. **17.7 s** request to done (model call 4.67 s, warm), Qwen2.5-VL-7B on an A10G | **Fail** (no citation; one bin, K-49) | 2026-12-18 | OMNI-1306 |
 | TC-7, first half, with D-74's per-bin limit and cited answer (OMNI-1306) | As above | Alert 66 (CCD `000284`, held-out), report 7: **5 of 5 sentences cited**, 3 timeline lines, each timestamped; 6 frames in 3 bins. **17.4 s** request to done (model call 13.63 s, warm), A10G. Alert 67 the same way, **unstored** exploration: 8 of 8 cited, 7 bins over -1.9 to +25.3 s. Alert 67 stored with the same pipeline, report 8: **5 of 5 cited**, 4 timeline lines from 7 bins, **26.4 s** in the reporter (model call 18.0 s, warm), A10G. Content read against the frames: mostly right, one claim not visible (report 7) | **Pass** on two stored held-out alerts (reports 7 and 8) | 2026-12-18 | OMNI-1306 |
+| The report names the event (OMNI-1402, D-75; no Phase A target) | The headline names the theft on alert 67 and the crash on alert 66, from the cited frames | Neither named. #67 (report 13): "Person exits the store", **cites nothing** (flagged; TC-7 check FAIL on it). #66 (report 14): "Unclear from the evidence" (the fixed line; TC-7 check PASS). 26.5 s and 18.7 s in the reporter (model 23.0 s and 17.2 s), warm | **Not met** (preliminary, one run each) | 2026-12-23 | OMNI-1402 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
 | Lead-up windows (data for SM-2, SM-3, SM-4; no Phase A target) | Every timed event has its windows or a recorded reason; exported and hashed | UCF-Crime 680 positive per L (30 s, 60 s), 950 negative per L; 67% / 84% shortened; 54 events at 0 s, 216 untimed, 16 second intervals skipped. CCD 1,500 positive (3.0-4.9 s), 3,000 negative. SHA-256 recorded | **Derived** (D-24); hand check pending (OMNI-609) | 2026-10-09 | OMNI-607 |
@@ -3437,3 +3438,41 @@ page. The same warm A10G container (`nvidia-smi`: NVIDIA A10).
 every sentence cited, on two stored held-out alerts (reports 7 and 8), in about 17 to 26 s with a warm model.
 **Not covered:** report 8 was queued in the database, not through Generate; the cold start; whether each cited frame shows its sentence (one sentence of
 report 7 does not); one run each, one GPU: preliminary.
+
+## OMNI-1402 · The headline on alerts 67 and 66 · 2026-12-23
+
+The stack on the laptop, the reporter calling Qwen2.5-VL-7B-Instruct (revision `cc594898`) on our Modal endpoint,
+warm (GPU not read this time: L4, A10G or L40S). D-75 as amended 23 Dec: the headline written last, the alert type
+given as a hint, "Unclear from the evidence" allowed uncited, at most one timeline entry per bin. Both reports were
+queued straight into `reports` (the API returns the existing report for an alert), as report 8 was. One run each.
+
+**Alert 67** (UCF-Crime `Shoplifting027`, held-out; "Event coming: crime"), **report 13:**
+
+- Evidence as report 8: 12 frames in 7 bins, 0:13.6 to 0:40.9
+- **Headline: "Person exits the store"**, with **no citation**: flagged "not cited". It does not name the theft.
+  The account (opening, 7 timeline lines) describes a person walking past the jewellery displays, stopping,
+  "examining something closely" and leaving; no taking or hiding of an item
+- 9 sentences, **1 flagged** (the headline). 1,946 prompt tokens, 616 completion tokens
+- **Time:** reporter **24.65 s**, the model's call **23.02 s**; 26.5 s from the row's creation to done
+- `python -m reporter.tc7 13`: **FAIL**, "1 of 9 sentences not cited"
+
+**Alert 66** (CCD `000284`, held-out; "Event coming: crash"), **report 14:**
+
+- Evidence as report 7: 6 frames in 3 bins, 0:01.0 to 0:04.9
+- **Headline: "Unclear from the evidence"**: the fixed line, no ids, not flagged. It does not name the crash. The
+  account describes a road, a white car on the right, a motorcycle ahead and a red car appearing in front
+- 8 sentences, 0 flagged. 1,400 prompt tokens, 452 completion tokens
+- **Time:** reporter **18.69 s**, the model's call **17.15 s**; 45.3 s from the row's creation to done (it waited in
+  the queue behind report 13)
+- `python -m reporter.tc7 14`: **PASS**
+
+**On the way, recorded:** reports 9 and 10 failed at once with Modal's 503 "no upstreams available" while the
+endpoint started from zero (about 80 s; K-50). Report 11 (#67, before the timeline limit): headline "Person inspects
+store displays and interacts with staff.", uncited. Report 12 (#66, before the limit) failed: the model wrote bins
+4, 5, 6... of a 3-bin prompt until its 1,024 tokens ran out (D-75, amended 23 Dec).
+
+**Result:** the headline works as a field (asked for, cited or flagged, stored, shown), but on these two alerts it
+**does not name the event**: the shoplifting is not seen as a theft and the crash is called unclear. "Unclear from
+the evidence" on #66 is the honest answer D-75 allows; #67's uncited headline is flagged as the grounding rule
+says. **Not covered:** one run each, two alerts, warm only, the cited frames not read against each line by eye:
+preliminary.

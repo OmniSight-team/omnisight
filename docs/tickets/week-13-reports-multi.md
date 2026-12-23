@@ -57,10 +57,10 @@ unfinished. If a day runs over, the rest moves to **Sun 27 Dec**, not later.
 
 ## OMNI-1402 · The report names the event · Wed 23 Dec
 
-- [ ] The structured answer gets a `headline` with its own `cite` list (D-75); shown at the top of the report, in
+- [x] The structured answer gets a `headline` with its own `cite` list (D-75); shown at the top of the report, in
       the list, and in the PDF
-- [ ] The grounding check covers the headline like any sentence (uncited → flagged)
-- [ ] Re-run on alerts **#67 (shoplifting)** and **#66 (crash)**: does the headline name the theft and the crash?
+- [x] The grounding check covers the headline like any sentence (uncited → flagged)
+- [x] Re-run on alerts **#67 (shoplifting)** and **#66 (crash)**: does the headline name the theft and the crash?
       Recorded as it comes, good or bad
 
 ## OMNI-1403 · Edit, finalise, PDF · Wed 23 Dec

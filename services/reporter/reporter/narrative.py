@@ -9,8 +9,13 @@ template asks for one opening sentence, then one entry of one or two sentences p
 with the citation ids of the frames it describes. The answer is JSON, held to its schema by the server
 (vLLM's structured output), so it is parsed, never guessed at.
 
+The answer also names the event in a **headline** (OMNI-1402, D-75), written by the same call after the timeline,
+only from what the cited frames show; the alert's type is given to the model as a hint, not as a fact. When the
+frames do not show what happened the headline is exactly "Unclear from the evidence".
+
 The grounding check is not a second model: every sentence must carry at least one citation id, and every id it
-carries must be one of the report's evidence. A sentence that fails is kept with `grounded: false`, and the
+carries must be one of the report's evidence. The headline is checked like any sentence, except the fixed
+"Unclear from the evidence", which claims nothing. A sentence that fails is kept with `grounded: false`, and the
 pages show it as "not cited", never as fact.
 
 Two backends behind one interface (D-74): `openai`, the real one (our vLLM deployment on Modal), and `fake`,
@@ -40,12 +45,15 @@ log = logging.getLogger(__name__)
 
 # D-74's choices, written before the code (OMNI-1300).
 LONG_SIDE = 448
+# The one headline that may cite nothing (D-75): it claims nothing.
+UNCLEAR = "Unclear from the evidence"
 INSTRUCTION = "Cite every claim by [cite_id]; introduce no facts not in evidence."
 SYSTEM = (
     "You write incident reports for security operators from frames of surveillance video. "
     + INSTRUCTION
 )
-TEMPLATE = """Alert: {event} ({q_text}).
+TEMPLATE = """An automatic detector raised an alert for: {event} ({q_text}). This is only a hint and may be \
+wrong: name an event only if the frames show it.
 
 Below are the evidence frames from the alert's footage, in time order, grouped in {bin_s:g}-second bins. Each \
 frame is preceded by its citation id and its time relative to the alert (t = the alert's frame).
@@ -54,16 +62,20 @@ Write a structured incident dossier as JSON:
 - "opening": {{"text": "<one sentence saying what the frames show overall>", "cite": [<citation ids>]}}
 - "timeline": one entry per bin, in bin order, {{"bin": <bin number>, "sentences": [{{"text": "...", \
 "cite": [<citation ids>]}}]}}, with one or two sentences describing what is visible in that bin's frames.
+- "headline": {{"text": "<one short line naming what happened>", "cite": [<citation ids of the frames that \
+show it>]}}, written last, only from what the frames show. If the frames do not show what happened, the text is \
+exactly "{unclear}" and "cite" is empty.
 
 Cite every sentence: in its "cite", list the citation ids of the frames it describes, for example \
 ["{example}"]. Describe only what is visible: people, vehicles, objects, where they are and how they move. \
 Do not guess who anyone is, what they intend, or anything the frames do not show."""
 
 
-def schema(ids: list[str]) -> dict:
+def schema(ids: list[str], bins: int) -> dict:
     """The dossier's JSON schema (D-74, amended 18 Dec): each sentence with its `cite` list, whose items can only
     be this report's citation ids. The list may be empty: a sentence the model leaves uncited stays possible, and
-    the grounding check flags it."""
+    the grounding check flags it. The timeline has at most one entry per bin (D-75, amended 23 Dec): with the
+    headline after it, the model otherwise went on inventing bins until its tokens ran out."""
     sentence = {
         "type": "object",
         "properties": {"text": {"type": "string"}, "cite": {"type": "array", "items": {"type": "string", "enum": ids}}},
@@ -75,14 +87,17 @@ def schema(ids: list[str]) -> dict:
             "opening": sentence,
             "timeline": {
                 "type": "array",
+                "maxItems": bins,
                 "items": {
                     "type": "object",
                     "properties": {"bin": {"type": "integer"}, "sentences": {"type": "array", "items": sentence}},
                     "required": ["bin", "sentences"],
                 },
             },
+            # After the timeline (D-75, amended 23 Dec): the model names the event from what it has just described.
+            "headline": sentence,
         },
-        "required": ["opening", "timeline"],
+        "required": ["opening", "timeline", "headline"],
     }
 
 
@@ -120,7 +135,8 @@ class Prompt:
     def messages(self) -> list[dict]:
         example = self.bins[0].ids[0]
         content: list[dict] = [{"type": "text", "text": TEMPLATE.format(
-            event=self.incident.event_type, q_text=self.q_text, bin_s=self.bin_s, example=example)}]
+            event=self.incident.event_type, q_text=self.q_text, bin_s=self.bin_s, example=example,
+            unclear=UNCLEAR)}]
         for b in self.bins:
             start, end = (rel(f.evidence.timestamp_s, self.incident) for f in (b.frames[0], b.frames[-1]))
             content.append({"type": "text", "text": f"Bin {b.number} ({start} to {end}):"})
@@ -206,7 +222,7 @@ class OpenAIBackend:
         body = {
             "model": self.model, "messages": prompt.messages(), "max_tokens": self.max_tokens, "temperature": 0,
             "response_format": {"type": "json_schema", "json_schema": {
-                "name": "dossier", "schema": schema([i for b in prompt.bins for i in b.ids])}},
+                "name": "dossier", "schema": schema([i for b in prompt.bins for i in b.ids], len(prompt.bins))}},
         }
         try:
             response = httpx.post(self.url.rstrip("/") + "/chat/completions", json=body, timeout=self.timeout_s,
@@ -238,6 +254,7 @@ class FakeBackend:
             "opening": {"text": "Not written by a vision-language model: the fake backend describes no frame.",
                         "cite": [first]},
             "timeline": timeline,
+            "headline": {"text": "Fake model: no event named.", "cite": [first]},
         }))
 
 
@@ -299,6 +316,15 @@ def ground(text: str, known: set[str]) -> list[dict]:
     for s in sentences(text):
         ids = cited(s)
         checked.append({"text": s, "citation_ids": ids, "grounded": bool(ids) and all(i in known for i in ids)})
+    return checked
+
+
+def ground_headline(text: str, known: set[str]) -> list[dict]:
+    """The headline's grounding check (D-75): as any sentence, except the fixed "Unclear from the evidence" with no
+    id, which claims nothing and is not flagged (`claims_nothing`). Empty for no headline (a report before it)."""
+    checked = ground(text, known)
+    if len(checked) == 1 and not checked[0]["citation_ids"] and checked[0]["text"].rstrip(" .").lower() == UNCLEAR.lower():
+        checked[0] |= {"grounded": True, "claims_nothing": True}
     return checked
 
 
@@ -378,20 +404,24 @@ class NarrativeStage:
         answer = self.backend.complete(prompt)
         seconds = round(time.perf_counter() - started, 2)
         known = {e.cite_id for e in evidence}
-        opening, timeline, undescribed = account(parse(answer.content), bins, known)
-        checked = opening + [s for e in timeline for s in e["sentences"]]
+        parsed = parse(answer.content)
+        opening, timeline, undescribed = account(parsed, bins, known)
+        headline = ground_headline(rendered(parsed.get("headline")), known)
+        checked = headline + opening + [s for e in timeline for s in e["sentences"]]
         flagged = [s["text"] for s in checked if not s["grounded"]]
         log.info("report %s: %d sentences, %d flagged, model %.1f s", job.report_id, len(checked), len(flagged), seconds)
         return Written(
             narrative=narrative_of(opening, timeline),
             timeline=timeline,
             model=self.backend.model,
+            headline=" ".join(s["text"] for s in headline) or None,
             generation={
                 "backend": self.backend.name, "model": self.backend.model, "revision": self.backend.revision,
                 "gpu": self.backend.gpu, "model_seconds": seconds, "usage": answer.usage,
                 "prompt": {"instruction": INSTRUCTION, "long_side": self.long_side, "bins": len(bins),
                            "frames": sum(len(b.frames) for b in bins),
                            "images": sum(f.jpeg is not None for b in bins for f in b.frames), "frames_missing": missing},
+                "headline": headline,
                 "opening": opening,
                 "grounding": {"sentences": len(checked), "flagged": len(flagged), "flagged_sentences": flagged,
                               "bins_undescribed": undescribed},

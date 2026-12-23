@@ -54,6 +54,11 @@ export function footageName(report: Pick<ReportSummary, "camera_id" | "camera_na
   return report.camera_name ?? `Camera ${report.camera_id}`;
 }
 
+// A headline without its citation groups, for the list: "A car stops. [C3@14:05:02]" → "A car stops.".
+export function plainHeadline(headline: string): string {
+  return headline.replace(/\s*\[[^\]]*\]/g, "").trim();
+}
+
 // A moment of the footage: a live frame's Unix time as a wall clock, a video's seconds as m:ss.s.
 export function moment(seconds: number, onVideo: boolean): string {
   if (!onVideo) return wallClock.format(new Date(seconds * 1000));

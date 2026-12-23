@@ -72,6 +72,8 @@ class Written:
     timeline: list[dict]
     model: str
     generation: dict = field(default_factory=dict)
+    # One line naming what happened, with its citations (OMNI-1402, D-75); None when the answer has none.
+    headline: str | None = None
 
 
 class StageNotBuilt(RuntimeError):
@@ -109,7 +111,7 @@ CITE = text("""
 """)
 DONE = text("""
     UPDATE reports SET status = 'done', narrative = :narrative, timeline = :timeline, model = :model,
-                       generation = :generation, finished_at = now()
+                       generation = :generation, headline = :headline, finished_at = now()
     WHERE id = :id
 """).bindparams(bindparam("timeline", type_=JSONB), bindparam("generation", type_=JSONB))
 FAILED = text("""
@@ -159,7 +161,8 @@ class Worker:
                                         "camera_id": e.camera_id, "video_id": e.video_id,
                                         "timestamp_s": e.timestamp_s, "rank": e.rank})
                 conn.execute(DONE, {"id": job.report_id, "narrative": written.narrative, "timeline": written.timeline,
-                                    "model": written.model, "generation": generation})
+                                    "model": written.model, "generation": generation,
+                                    "headline": written.headline})
         except Exception as exc:  # any failure ends the report, with its reason, and the loop goes on
             reason = str(exc) or type(exc).__name__
             if not isinstance(exc, StageNotBuilt):

@@ -510,6 +510,9 @@ class Report(Base):
         server_default="queued",
     )
     narrative: Mapped[str | None] = mapped_column(String)
+    # One line naming what happened, with its citations (OMNI-1402, D-75); its grounding check is in
+    # `generation.headline`. NULL on a report made before it.
+    headline: Mapped[str | None] = mapped_column(String)
     # [{"t": seconds, "text": "...", "citation_ids": ["C3@14:05:02", ...]}, ...], in time order.
     timeline: Mapped[list | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(String)
