@@ -77,6 +77,7 @@ marked **Deviation**. Measurements themselves are in `results.md`.
 | D-72 | A setting is one registry entry on the loaded forecaster (head, word, window, alarm line); a new one comes in the run's `run.json` with a head trained on the served backbone, frozen, checked by digest; it never replaces an entry or a head | 2026-12-11 | Done (OMNI-1105) |
 | D-73 | **Deviation** (§3.3.3: MCP inside the query service): MCP is its own `mcp` service (FastMCP 4.2.9, Streamable HTTP at `https://localhost/mcp`), a thin client of the query API; three tools and a live alert resource; scoped keys `osk_…` stored as SHA-256, acting as one user and never beyond that user's role; every check, log and the rate limit (60 calls/min per key, 429 → tool error) in the query service | 2026-12-14 | Agreed (written before building, OMNI-1500) |
 | D-74 | Incident reports (Algorithm 6, single camera): Qwen2.5-VL-7B-Instruct served by vLLM on our own Modal deployment (one GPU: L4, else A10G, else L40S, amended 18 Dec; scales to zero, about $1.19–2.44 an hour while running; amended 14 Dec from Google Cloud), one client with a fake for tests; **Deviation:** the query from the alert, not a verification trace (slice 12 skipped); ±30 s window, three retrievals, re-rank 0.5 / 0.3 / 0.2, top 12 (**Deviation**, 18 Dec: at most 2 per 2 s bin), 2 s bins, citations as a `cite` list in the structured answer (18 Dec), `[C3@14:05:02]` / `[V12@0:34.5]` citations, one synthesis call; an uncited sentence is flagged | 2026-12-14 | Agreed (OMNI-1300, written before building) |
+| D-75 | Reports finished and across cameras (slice 14): **sites** of cameras or videos with hand-set overlaps; Algorithm 6's spatial term (1 own, overlap in the site, 0 outside) and FOV filter (overlap > 0); a report from a confirmed alert or a **manual incident** (site, member, time); one clock per site (video offsets, 0 by default); a cited **headline** in the same call ("Unclear from the evidence" when not shown, the alert type only a hint); edit text, then finalise read-only, the model's text kept; operators and analysts edit, admins read (no viewer role); PDF by ReportLab 5.2.0 in `query` | 2026-12-23 | Agreed (OMNI-1400, written before building) |
 
 ---
 
@@ -2273,3 +2274,67 @@ OMNI-1105 and Cyrine's branch already uses D-73.
   API; Modal runs the container as Google Cloud would have run the VM. The keys live in `.env`, never in the
   repository
 
+## D-75 · Reports finished, and reports across several cameras · 2026-12-23
+
+OMNI-1400, written before any slice-14 code. Algorithm 6 (§3.5.6, Appendix B.6) as D-74 set it, now with its
+spatial term (B.6 **line 6**; the ticket says 7) and its FOV filter (**line 9**) for real. Everything D-74 decided
+stays unless it is named here.
+
+- **Sites:** a *site* is a group of footage sources that watch the same place, set up by hand by an admin through
+  the API (no editor page this slice). A member is a **camera or an uploaded video**: the WTS views of OMNI-1404 are
+  uploaded videos, so the ticket's "camera" covers both. A site holds one kind only (all cameras or all videos), so
+  its members share one clock (below); a source is in at most one site. Each pair of members has an **overlap** in
+  [0, 1], set by hand (1 = same view, 0 = unrelated), stored once per pair; a pair with no value is 0. The WTS
+  overlaps, and how they were judged, are added here in OMNI-1404
+- **The spatial term (line 6):** `spatial(x)` is 1 on the report's own footage, `overlap(own, x)` on another member
+  of its site, 0 outside the site. Weights stay 0.5 / 0.3 / 0.2, `N = 12`, at most 2 per 2 s bin (D-74, 18 Dec). A
+  report on footage that is in no site is exactly D-74's; re-running reports 7 and 8 unchanged is the check
+- **Retrieval on a site (lines 3–4):** the same three searches, each still **one** search, whose filter is "any
+  member of the site, within ±R of t on the site's clock" (one clause per member). `K1 = K2 = 50` as before, shared
+  by the site's members: not raised per camera, not tuned
+- **The FOV filter (line 9):** after the bins, an item is kept only if its footage has overlap > 0 with the report's
+  own footage (its own always). Retrieval is already limited to the site, so this drops the members set to 0. It runs
+  after the top N, in B.6's order, so a report can keep fewer than 12 frames; the count is stored
+- **Where a report starts:** (a) a **confirmed alert**, as before; when the alert's footage is a site member, the
+  report is a site report. (b) a **manual incident**, for footage with no forecaster alert (WTS has none): an
+  operator or analyst picks a **site**, the **member it is seen from** and a **time**, with an optional one-line
+  description, and asks for a report; same background job, same statuses. The member is asked for because B.6's
+  incident is `(t, camera_id, …)` and the spatial term is measured from it; the page proposes the site's first
+  member. `Q_text` of a manual incident is its description, else the fixed template from the site's domain
+  ("traffic footage of an incident"), no model, as D-74. A report has an alert or a manual incident, never both;
+  the manual incident (site, member, time, description, who) is stored with the report
+- **Time across members:** members of one site share **one clock**. Cameras: the frames' wall-clock time
+  (`captured_at`), as D-74. Videos: seconds from the video's start **plus the member's offset**, 0 by default: a WTS
+  scenario's views are taken as aligned from their start. OMNI-1404 checks this by eye; an offset found is stored on
+  the member and written here. The window, `temporal` and the bins (`floor(site time / 2 s)`) use the site clock, so
+  two views of the same moment share a bin. Citation ids keep D-74's format and the footage's **own** time
+  (`[V12@0:34.5]` is 34.5 s into V12), so a clicked citation opens that video at that moment
+- **Every line says which camera:** the ids already name the footage (`C3`, `V12`); the timeline shows the name of
+  each cited footage beside its line, the Report page groups the evidence by footage, and the prompt gives each
+  frame's footage name with its id and time, so the model can say which view it describes
+- **The headline:** the structured answer gets `headline: {text, cite}` before the opening, in the **same** call
+  (line 11 stays one call). The instruction: one short line naming what happened, **only from what the cited frames
+  show**. The alert's type (or the manual description) is given as a **hint** ("the alert was raised for crime; it
+  may be wrong; name an event only if the frames show it"), not as a fact to repeat. If the frames do not show what
+  happened, the headline is exactly **"Unclear from the evidence"**, with no ids. `cite` is limited to the report's
+  ids by the schema, like every sentence. **Grounding:** the headline is checked like any sentence (uncited →
+  flagged), except that one fixed line, which claims nothing. Shown at the top of the report, in the list and in
+  the PDF; reports made before it have none
+- **Editing and finalising:** on a `done` report only. The **text** may be edited (headline, opening, each
+  timeline line), saved as often as needed, then **finalised**. The model's text is kept as it was (`narrative`,
+  `timeline`, the headline); the edit is stored beside it, in the same shape, with who edited it last and when.
+  The grounding check runs on the edited text too, so an edited sentence without an id is shown "not cited" like a
+  model one. Evidence and citations cannot be edited. Finalised (`finalised_at`, `finalised_by`): read-only; the
+  API refuses any edit (409) and the page hides Edit
+- **Roles (differs from the ticket):** the ticket says "operators and admins edit, viewers only read". There is no
+  viewer role (operator, analyst, admin), and reports have been for operators and analysts since D-74, as alert
+  review is (D-51). So **operators and analysts** generate, edit and finalise; **admins** read and download only
+  (reports open to them read-only from this slice); setting up sites is admin-only
+- **The PDF:** made on the server, in the `query` service, by **ReportLab 5.2.0** (BSD licence, pinned with `==`;
+  wheels for Python 3.13, no system libraries in the slim image), from the same data `GET /reports/{id}` returns,
+  with the evidence thumbnails read from the thumbnails volume `query` already mounts. Contents: the headline, the
+  opening line, the timeline with times and footage names, the evidence thumbnails with their citation ids, the
+  alert's or manual incident's details, the model with its revision and when it was generated, "not cited" on
+  flagged sentences, and "edited by … on …" / "finalised by … on …" when so. An edited report prints the edited
+  text and says the model's original is kept in the system. Made on each request, not stored; anyone who may read
+  a report may download it
