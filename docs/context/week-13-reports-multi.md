@@ -237,11 +237,15 @@ changed are never confused.
   person walks through the store and leaves. [V3247@0:40.9]" → Save: the headline shows cited, "Edited by
   operator@omnisight.local on Wed, Dec 23, 14:59"; "Show the model's text" brings back "Person exits the store"
   flagged, with the model's grounding (1 of 9)
+- In Chrome, with Ahmad's yes: Finalise on report 13 (edited before). The confirm says "Finalise this report? After
+  this nobody can edit it."; afterwards the page shows "Finalised · read-only" and "Finalised by
+  operator@omnisight.local on Wed, Dec 23, 15:04", Edit is gone, and the row has `finalised_at` and `finalised_by` set
+  with the edit kept. Download PDF then saved `incident-report-13.pdf` (194,741 bytes, 2 pages): it prints the
+  finalised and edited lines, the edited headline with its citation, the timeline table, the 12 evidence thumbnails,
+  the alert and how it was made (grounding of the model text: 9 sentences, 1 not cited)
 
 ### Not verified
 
-- Finalise and Download PDF clicked in the browser (Finalise cannot be undone in the app; the download saves a file
-  on the laptop): both asked of Ahmad first. Both are covered by the API tests and the PDF made in the container
 - The page as an admin (needs an admin sign-in)
 
 ### Result
