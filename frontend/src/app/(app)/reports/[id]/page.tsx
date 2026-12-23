@@ -14,12 +14,15 @@ import {
   getReport,
 } from "@/lib/api-client";
 
+import { CitationViewer } from "../citation-viewer";
 import { BUTTON, PAGE, PRIMARY, RUNNING, StatusPill, eventName, exact, footageName, moment } from "../shared";
 
 // One incident report (OMNI-1305, FR-7, D-74). While it runs: the step it is on, refreshed every 2 s. Once
 // done: the chronological account, each sentence with the evidence frames it cites, a sentence the grounding
 // check flagged shown as "not cited" (never as fact); the evidence gallery; the footage and the window; how it
 // was made. A report the fake backend wrote says so at the top. Once failed: why, and a way to try again.
+// OMNI-1401: every citation, in a sentence or in the evidence, opens the footage at that moment beside the
+// cited frame (`CitationViewer`).
 
 const REFRESH_MS = 2_000;
 
@@ -66,8 +69,18 @@ function Progress({ report, now }: { report: Report; now: number }) {
   );
 }
 
-// A sentence's text with each [id, id] group turned into links to the evidence below.
-function SentenceText({ sentence, known }: { sentence: CheckedSentence; known: Set<string> }) {
+type OpenCitation = (id: string) => void;
+
+// A sentence's text with each [id, id] group turned into links that open that moment (OMNI-1401).
+function SentenceText({
+  sentence,
+  known,
+  onOpen,
+}: {
+  sentence: CheckedSentence;
+  known: Set<string>;
+  onOpen: OpenCitation;
+}) {
   const parts = sentence.text.split(/(\[[^\]]*\])/g);
   return (
     <>
@@ -82,14 +95,15 @@ function SentenceText({ sentence, known }: { sentence: CheckedSentence; known: S
           <span key={i} className="inline-flex flex-wrap gap-1 align-baseline">
             {ids.map((id) =>
               known.has(id) ? (
-                <a
+                <button
                   key={id}
-                  href={`#${anchor(id)}`}
-                  title="See this frame in the evidence"
-                  className="rounded bg-ns-raised px-1.5 text-[12px] text-ns-accent no-underline outline-none hover:text-ns-accent-hover focus-visible:ring-2 focus-visible:ring-ns-accent"
+                  type="button"
+                  onClick={() => onOpen(id)}
+                  title="Open the footage at this moment"
+                  className="cursor-pointer rounded bg-ns-raised px-1.5 text-[12px] text-ns-accent underline decoration-ns-accent/40 underline-offset-2 outline-none hover:text-ns-accent-hover focus-visible:ring-2 focus-visible:ring-ns-accent"
                 >
                   {id}
-                </a>
+                </button>
               ) : (
                 <span key={id} title="Not a frame of this report's evidence" className="rounded bg-ns-fault/15 px-1.5 text-[12px] text-ns-fault">
                   {id}
@@ -103,20 +117,28 @@ function SentenceText({ sentence, known }: { sentence: CheckedSentence; known: S
   );
 }
 
-function Sentences({ sentences, known }: { sentences: CheckedSentence[]; known: Set<string> }) {
+function Sentences({
+  sentences,
+  known,
+  onOpen,
+}: {
+  sentences: CheckedSentence[];
+  known: Set<string>;
+  onOpen: OpenCitation;
+}) {
   return (
     <>
       {sentences.map((sentence, i) =>
         sentence.grounded ? (
           <span key={i}>
-            <SentenceText sentence={sentence} known={known} />{" "}
+            <SentenceText sentence={sentence} known={known} onOpen={onOpen} />{" "}
           </span>
         ) : (
           <span key={i} className="text-ns-muted italic" title="The grounding check flagged this sentence: it cites no frame of the evidence">
             <span className="mr-1 rounded border border-ns-attention/60 px-1 text-[11px] font-medium text-ns-attention not-italic">
               not cited
             </span>
-            <SentenceText sentence={sentence} known={known} />{" "}
+            <SentenceText sentence={sentence} known={known} onOpen={onOpen} />{" "}
           </span>
         ),
       )}
@@ -124,7 +146,7 @@ function Sentences({ sentences, known }: { sentences: CheckedSentence[]; known: 
   );
 }
 
-function Evidence({ citation }: { citation: ReportCitation }) {
+function Evidence({ citation, onOpen }: { citation: ReportCitation; onOpen: OpenCitation }) {
   const onVideo = citation.video_id !== null;
   const picture = citation.thumb_url ? (
     // A thumbnail nginx serves straight off the volume (OMNI-307).
@@ -136,13 +158,14 @@ function Evidence({ citation }: { citation: ReportCitation }) {
   const where = citation.video ?? citation.camera ?? (onVideo ? `Video ${citation.video_id}` : `Camera ${citation.camera_id}`);
   return (
     <li id={anchor(citation.id)} className="scroll-mt-6 overflow-hidden rounded-md border border-ns-line bg-ns-panel target:ring-2 target:ring-ns-accent">
-      {citation.video_id !== null ? (
-        <Link href={`/videos/${citation.video_id}?t=${citation.timestamp_s}`} title="Open the video at this moment" className="block bg-black">
-          {picture}
-        </Link>
-      ) : (
-        <span className="block bg-black">{picture}</span>
-      )}
+      <button
+        type="button"
+        onClick={() => onOpen(citation.id)}
+        title="Open the footage at this moment"
+        className="block w-full cursor-pointer bg-black outline-none focus-visible:ring-2 focus-visible:ring-ns-accent"
+      >
+        {picture}
+      </button>
       <div className="space-y-0.5 px-2.5 py-2 text-[13px]">
         <p className="font-medium text-ns-accent">{citation.id}</p>
         <p className="text-ns-muted">
@@ -155,6 +178,8 @@ function Evidence({ citation }: { citation: ReportCitation }) {
 
 function Done({ report }: { report: Report }) {
   const known = new Set(report.citations.map((c) => c.id));
+  const [opened, setOpened] = useState<ReportCitation | null>(null);
+  const onOpen: OpenCitation = (id) => setOpened(report.citations.find((c) => c.id === id) ?? null);
   const g = report.generation ?? {};
   const ev = g.evidence ?? {};
   // The evidence's footage, not the alert's: a replay alert is on a camera, but its frames are the stored video's.
@@ -211,7 +236,7 @@ function Done({ report }: { report: Report }) {
         </h2>
         {opening.length > 0 ? (
           <p className="text-ns-soft">
-            <Sentences sentences={opening} known={known} />
+            <Sentences sentences={opening} known={known} onOpen={onOpen} />
           </p>
         ) : (
           report.narrative && <p className="text-ns-soft">{report.narrative.split("\n")[0]}</p>
@@ -221,7 +246,11 @@ function Done({ report }: { report: Report }) {
             <li key={i} className="relative">
               <span aria-hidden="true" className="absolute top-2 -left-[21px] h-2 w-2 rounded-full bg-ns-accent" />
               <span className="mr-2 text-sm text-ns-muted">{moment(item.t, onVideo)}</span>
-              {item.sentences.length > 0 ? <Sentences sentences={item.sentences} known={known} /> : item.text}
+              {item.sentences.length > 0 ? (
+                <Sentences sentences={item.sentences} known={known} onOpen={onOpen} />
+              ) : (
+                item.text
+              )}
             </li>
           ))}
         </ol>
@@ -233,7 +262,7 @@ function Done({ report }: { report: Report }) {
         </h2>
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
           {report.citations.map((citation) => (
-            <Evidence key={citation.id} citation={citation} />
+            <Evidence key={citation.id} citation={citation} onOpen={onOpen} />
           ))}
         </ul>
       </section>
@@ -246,6 +275,10 @@ function Done({ report }: { report: Report }) {
         {g.seconds !== undefined && `, ${g.seconds} s in all`}
         {ev.q_text && `. Evidence searched for "${ev.q_text}"`}.
       </p>
+
+      {opened && (
+        <CitationViewer key={opened.id} reportId={report.id} citation={opened} onClose={() => setOpened(null)} />
+      )}
     </div>
   );
 }

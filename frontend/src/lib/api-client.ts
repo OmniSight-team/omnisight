@@ -850,6 +850,22 @@ export interface ReportCitation {
   timestamp_s: number;
   rank: number;
   thumb_url: string | null;
+  // OMNI-1401. The cited frame at full size, an API path (load with fetchFrameImage); null once it is not stored.
+  frame_url: string | null;
+  // A video citation's file (nginx), played from timestamp_s; null on a camera (frames only, K-29) or once gone.
+  playback_url: string | null;
+}
+
+// A stored frame near a citation, to step through a camera's moment (OMNI-1401).
+export interface AroundFrame {
+  segment_id: number;
+  timestamp_s: number;
+  frame_url: string;
+  cited: boolean;
+}
+
+export async function getCitationAround(reportId: number, citeId: string): Promise<AroundFrame[]> {
+  return request<AroundFrame[]>(`/reports/${reportId}/citations/${encodeURIComponent(citeId)}/around`);
 }
 
 // How the report was made (D-74), as the reporter stored it; every field may be missing on an older report.

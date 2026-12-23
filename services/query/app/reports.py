@@ -8,21 +8,30 @@ use case "Generate Forensic Dossier" is theirs).
 
 Asking twice for the same alert does not start a second generation: while one is running, or once
 one is done, the existing report is returned (200). After a failure a new one is queued (202).
+
+A citation opens its footage at that moment (OMNI-1401): a video citation names the file to play and
+the second; a camera keeps frames, not a recording (K-29), so a camera citation steps through the
+camera's stored frames around it. The frames are served here, with this router's roles, and only
+those near a frame the report cites. Footage that is gone (pruned, deleted file) is reported as not
+available, never as an error.
 """
 
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.responses import FileResponse
 from omnisight_common import AlertStatus, Role
 from omnisight_common.reports import ReportStatus
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.db import get_db
 from app.deps import require_role
 from app.models import Alert, Camera, Report, ReportCitation, Segment, User, Video
-from app.videos import _thumb_url
+from app.settings import settings
+from app.videos import _thumb_url, _video_url
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -30,7 +39,11 @@ REPORTERS = (Role.OPERATOR, Role.ANALYST)
 ALERT_NOT_FOUND_MESSAGE = "alert not found"
 NOT_CONFIRMED_MESSAGE = "only a confirmed alert gets a report"
 REPORT_NOT_FOUND_MESSAGE = "report not found"
+CITATION_NOT_FOUND_MESSAGE = "citation not found"
+FOOTAGE_GONE_MESSAGE = "footage not available"
 MAX_LIMIT = 500
+# How far either side of a cited frame its footage can be stepped through (OMNI-1401).
+AROUND_S = 5.0
 
 
 class GenerateIn(BaseModel):
@@ -69,6 +82,20 @@ class CitationOut(BaseModel):
     timestamp_s: float
     rank: int
     thumb_url: str | None
+    # OMNI-1401. The cited frame at full size, through this API; None when the frame is no longer stored.
+    frame_url: str | None = None
+    # A video citation's file to play (nginx `/media/`), opened at `timestamp_s`; None on a camera (it keeps
+    # frames, K-29) or when the file is gone.
+    playback_url: str | None = None
+
+
+class AroundFrame(BaseModel):
+    """A stored frame of a citation's footage, near the cited one (OMNI-1401)."""
+
+    segment_id: int
+    timestamp_s: float
+    frame_url: str
+    cited: bool
 
 
 class ReportSummary(BaseModel):
@@ -130,9 +157,26 @@ def _timeline(raw) -> list[TimelineItem]:
     return items
 
 
+def _stored(path: str | None, root: str) -> bool:
+    """Whether a stored file is still there, inside the storage it belongs to."""
+    return path is not None and Path(path).is_relative_to(root) and Path(path).is_file()
+
+
+def _frame_url(report_id: int, segment: Segment | None) -> str | None:
+    if segment is None or not _stored(segment.frame_path, settings.frames_path):
+        return None
+    return f"/reports/{report_id}/frames/{segment.id}"
+
+
+def _playback_url(video: Video | None) -> str | None:
+    if video is None or not _stored(video.playback_path or video.path, settings.video_storage_path):
+        return None
+    return _video_url(video)
+
+
 def _citations(db: Session, report_id: int) -> list[CitationOut]:
     rows = db.execute(
-        select(ReportCitation, Camera.name, Video.filename, Segment.thumb_path)
+        select(ReportCitation, Camera.name, Video, Segment)
         .outerjoin(Camera, Camera.id == ReportCitation.camera_id)
         .outerjoin(Video, Video.id == ReportCitation.video_id)
         .outerjoin(Segment, Segment.id == ReportCitation.segment_id)
@@ -141,9 +185,26 @@ def _citations(db: Session, report_id: int) -> list[CitationOut]:
     ).all()
     return [
         CitationOut(id=c.cite_id, segment_id=c.segment_id, camera_id=c.camera_id, camera=camera, video_id=c.video_id,
-                    video=video, timestamp_s=c.timestamp_s, rank=c.rank, thumb_url=_thumb_url(thumb))
-        for c, camera, video, thumb in rows
+                    video=video.filename if video else None, timestamp_s=c.timestamp_s, rank=c.rank,
+                    thumb_url=_thumb_url(segment.thumb_path if segment else None),
+                    frame_url=_frame_url(report_id, segment), playback_url=_playback_url(video))
+        for c, camera, video, segment in rows
     ]
+
+
+def _same_footage(citation: ReportCitation):
+    """The stored frames of a citation's footage: its video's, or its camera's live frames."""
+    if citation.video_id is not None:
+        return Segment.video_id == citation.video_id
+    return and_(Segment.camera_id == citation.camera_id, Segment.video_id.is_(None))
+
+
+def _near(citation: ReportCitation):
+    return and_(
+        _same_footage(citation),
+        Segment.timestamp_s >= citation.timestamp_s - AROUND_S,
+        Segment.timestamp_s <= citation.timestamp_s + AROUND_S,
+    )
 
 
 @router.post("/generate", response_model=GenerateOut)
@@ -213,3 +274,48 @@ def get_report(
         citations=_citations(db, report.id), error=report.error, model=report.model,
         finalised_at=report.finalised_at, generation=report.generation,
     )
+
+
+@router.get("/{report_id}/citations/{cite_id}/around", response_model=list[AroundFrame])
+def citation_around(
+    report_id: int, cite_id: str, db: Session = Depends(get_db), _user: User = Depends(require_role(*REPORTERS))
+) -> list[AroundFrame]:
+    """The stored frames of a citation's footage from `AROUND_S` before it to `AROUND_S` after, oldest first, each
+    still on disk (OMNI-1401). How a camera citation is "played": a camera keeps frames, not a recording (K-29).
+    An empty list when its footage is gone."""
+    citation = db.scalars(
+        select(ReportCitation).where(ReportCitation.report_id == report_id, ReportCitation.cite_id == cite_id)
+    ).first()
+    if citation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=CITATION_NOT_FOUND_MESSAGE)
+    segments = db.scalars(
+        select(Segment)
+        .where(_near(citation), Segment.admitted.is_(True), Segment.frame_path.is_not(None))
+        .order_by(Segment.timestamp_s, Segment.id)
+    ).all()
+    return [
+        AroundFrame(segment_id=s.id, timestamp_s=s.timestamp_s, frame_url=f"/reports/{report_id}/frames/{s.id}",
+                    cited=s.id == citation.segment_id)
+        for s in segments
+        if _stored(s.frame_path, settings.frames_path)
+    ]
+
+
+@router.get(
+    "/{report_id}/frames/{segment_id}", response_class=FileResponse, responses={200: {"content": {"image/jpeg": {}}}}
+)
+def report_frame(
+    report_id: int, segment_id: int, db: Session = Depends(get_db), _user: User = Depends(require_role(*REPORTERS))
+) -> FileResponse:
+    """One stored frame at full size, with this router's roles (OMNI-1401): only a frame of the report's footage
+    within `AROUND_S` of a frame it cites, so a report opens no more footage than its evidence. 404 "footage not
+    available" when the frame is not stored any more."""
+    citations = db.scalars(select(ReportCitation).where(ReportCitation.report_id == report_id)).all()
+    if not citations:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=FOOTAGE_GONE_MESSAGE)
+    segment = db.scalars(
+        select(Segment).where(Segment.id == segment_id, Segment.admitted.is_(True), or_(*(_near(c) for c in citations)))
+    ).first()
+    if segment is None or not _stored(segment.frame_path, settings.frames_path):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=FOOTAGE_GONE_MESSAGE)
+    return FileResponse(segment.frame_path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})

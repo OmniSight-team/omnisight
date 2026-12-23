@@ -54,3 +54,64 @@ before any code, so OMNI-1401 to 1406 are built and measured against choices mad
 ### Result
 
 D-75 written before any code. The git step is Ahmad's.
+
+---
+
+## OMNI-1401 · Clickable citations
+
+### Why this ticket exists
+
+A report's citations (`[C3@14:05:02]`, `[V12@0:34.5]`) only scrolled to a thumbnail in the evidence gallery. To check
+a sentence, the operator has to see the footage at the cited moment, beside the frame the model was shown.
+
+### What was done
+
+2026-12-23.
+
+- **API** (`services/query/app/reports.py`): each citation now carries `frame_url` (the cited frame at full size,
+  through the API) and `playback_url` (a video citation's file, nginx `/media/`); each is `null` when the file is
+  no longer on disk. Two routes, with the reports' roles (operators and analysts):
+  - `GET /reports/{id}/citations/{cite_id}/around`: the stored frames of the citation's footage from 5 s before
+    to 5 s after (`AROUND_S`), oldest first, the cited one marked; empty when the footage is gone
+  - `GET /reports/{id}/frames/{segment_id}`: one stored frame, only if it is on the footage of one of the
+    report's citations and within 5 s of it; 404 "footage not available" otherwise
+- **Why the report serves its own frames:** the camera frame route (`/cameras/{id}/frames/{seg}/image`) is for
+  operators and admins, but reports are for operators and analysts (D-74), so an analyst could not have opened a
+  camera citation. The report's route opens no more than its evidence and 5 s around it
+- **A camera citation "plays" as a flip-book:** a camera keeps admitted frames, never a recording (K-29), so the
+  ticket's "camera's recording" does not exist. The viewer steps through the camera's stored frames ±5 s (Earlier,
+  Play, Later), at the pace they were captured (the gap to the next frame, 0.08 to 1 s), starting on the cited one
+- **Page** (`frontend/src/app/(app)/reports/citation-viewer.tsx`, `reports/[id]/page.tsx`): every known citation id
+  in a sentence and every evidence picture is a button that opens a modal: the footage at that moment on the
+  left (a video paused at the second; a camera's flip-book), the cited frame on the right. Footage that is gone
+  shows "Footage not available": no file, a frame not stored, a video the browser cannot play. The evidence
+  picture of a video no longer navigates away to the player page; the modal replaces it
+- **A slip on the way:** `npx prettier --write` (not a tool of this project) reformatted `page.tsx` and
+  `api-client.ts` whole and changed them to LF. Both were restored from `HEAD` with `git show` (read-only) and only
+  this ticket's edits applied again, with CRLF
+
+### Verification performed
+
+- `uv run pytest services/query/tests/test_reports.py`: 15 passed, 5 of them new (frame and file named per
+  citation; footage gone → `null` and 404 "footage not available"; the frames around a camera citation, the far
+  frame and the other footage left out; only frames near the evidence open; 401 / 403 for admins / 200)
+- `eslint` on the reports pages: no errors (the warnings left are `api-client.ts`'s older ones); `tsc --noEmit`:
+  no errors in `src`
+- **In Chrome** (Ahmad signed in; the `frontend` container was restarted, then nginx, as its dev server did not
+  see the edits through the Windows mount): report 4, citation `C2456@14:47:24` opened the modal on "frame 5 of
+  12 · the cited frame", the cited frame beside it; Play stepped to frame 12 (+5.0 s) and stopped, Later then
+  disabled. Report 8, citation `V3247@0:33.6` opened `Shoplifting027_x264.mp4` paused at 0:33 of 1:02 beside the
+  cited frame, the same moment. Close closed it; no console errors
+- On the running stack (after restarting `query`, then nginx, K-34), the new code read reports 4 and 8:
+  report 4 (camera 2456): 12 citations, 12 frames still stored, no file to play (camera), 8 stored frames around
+  its first citation (about one a second, -4.1 s to +4.9 s); report 8 (`Shoplifting027`, video 3247): 12 frames,
+  12 playable, 98 frames around its first citation
+
+### Not verified
+
+- A citation whose footage was really pruned on the stack (covered by the tests with files removed)
+
+### Result
+
+Citations open the footage at that moment, for a video and for a camera (as its stored frames), with "footage not
+available" when it is gone. Seen working in Chrome on reports 4 (camera) and 8 (video).

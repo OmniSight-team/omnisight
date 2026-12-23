@@ -49,10 +49,10 @@ unfinished. If a day runs over, the rest moves to **Sun 27 Dec**, not later.
 
 ## OMNI-1401 · Clickable citations · Wed 23 Dec
 
-- [ ] Every citation in the report (`[C3@14:05:02]`, `[V12@0:34.5]`) is a **link**
-- [ ] Clicking it opens the **video at that moment** (a player on the Report page or a modal), with the cited frame
+- [x] Every citation in the report (`[C3@14:05:02]`, `[V12@0:34.5]`) is a **link**
+- [x] Clicking it opens the **video at that moment** (a player on the Report page or a modal), with the cited frame
       shown next to it
-- [ ] Works for a camera's recording and for an uploaded video; a citation whose footage is gone shows "footage not
+- [x] Works for a camera's recording and for an uploaded video; a citation whose footage is gone shows "footage not
       available", not an error
 
 ## OMNI-1402 · The report names the event · Wed 23 Dec

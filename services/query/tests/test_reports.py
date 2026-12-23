@@ -271,3 +271,92 @@ def test_the_reports_page_is_in_the_nav_of_the_roles_that_can_use_it():
     for role, shown in [(Role.OPERATOR, True), (Role.ANALYST, True), (Role.ADMIN, False)]:
         paths = [route["path"] for route in client.get("/nav", headers=_headers(role)).json()]
         assert ("/reports" in paths) is shown, role
+
+
+# --- OMNI-1401: a citation opens its footage at that moment ---
+
+
+@pytest.fixture
+def stored(footage, tmp_path, monkeypatch):
+    """The fixture's frames and video stored on disk (in a scratch folder standing for the volumes), plus a third
+    camera frame 20 s later, too far from any citation to be opened; a finished report citing both camera frames
+    and the video frame."""
+    from app.settings import settings
+
+    frames, videos = tmp_path / "frames", tmp_path / "videos"
+    frames.mkdir()
+    videos.mkdir()
+    monkeypatch.setattr(settings, "frames_path", frames.as_posix())
+    monkeypatch.setattr(settings, "video_storage_path", videos.as_posix())
+    for name in ("a", "b", "v", "far"):
+        (frames / f"{name}.jpg").write_bytes(b"\xff\xd8 " + name.encode())
+    (videos / "omni1302.mp4").write_bytes(b"video")
+    report_id = _generate(footage["camera"]).json()["report_id"]
+    _finish(report_id, footage)
+    with SessionLocal() as s:
+        s.get(Segment, footage["first"]).frame_path = str(frames / "a.jpg")
+        s.get(Segment, footage["second"]).frame_path = str(frames / "b.jpg")
+        s.get(Segment, footage["frame"]).frame_path = str(frames / "v.jpg")
+        s.get(Video, footage["video_id"]).path = (videos / "omni1302.mp4").as_posix()
+        far = Segment(camera_id=footage["camera_id"], frame_index=2, timestamp_s=1_024.0, admitted=True,
+                      frame_path=str(frames / "far.jpg"), source_type=SegmentSourceType.CAMERA)
+        s.add(far)
+        s.add(ReportCitation(report_id=report_id, cite_id="V1@0:34.5", segment_id=footage["frame"],
+                             video_id=footage["video_id"], timestamp_s=34.5, rank=3))
+        s.commit()
+        far_id = far.id
+    yield {"report": report_id, "far": far_id, "frames": frames, "videos": videos}
+    with SessionLocal() as s:
+        s.query(Segment).filter(Segment.id == far_id).delete()
+        s.commit()
+
+
+def test_each_citation_names_its_frame_and_a_video_its_file(footage, stored):
+    body = client.get(f"/reports/{stored['report']}", headers=_headers(Role.OPERATOR)).json()
+    by_id = {c["id"]: c for c in body["citations"]}
+
+    camera, video = by_id["C1@14:00:00"], by_id["V1@0:34.5"]
+    assert camera["frame_url"] == f"/reports/{stored['report']}/frames/{footage['first']}"
+    assert camera["playback_url"] is None  # a camera keeps frames, not a recording (K-29)
+    assert video["frame_url"] == f"/reports/{stored['report']}/frames/{footage['frame']}"
+    assert video["playback_url"] == "/media/omni1302.mp4" and video["timestamp_s"] == 34.5
+
+
+def test_footage_that_is_gone_is_not_available_not_an_error(footage, stored):
+    (stored["frames"] / "a.jpg").unlink()
+    (stored["videos"] / "omni1302.mp4").unlink()
+    headers = _headers(Role.ANALYST)
+
+    body = client.get(f"/reports/{stored['report']}", headers=headers).json()
+    by_id = {c["id"]: c for c in body["citations"]}
+    assert by_id["C1@14:00:00"]["frame_url"] is None and by_id["V1@0:34.5"]["playback_url"] is None
+
+    gone = client.get(f"/reports/{stored['report']}/frames/{footage['first']}", headers=headers)
+    assert gone.status_code == 404 and gone.json()["detail"] == "footage not available"
+
+
+def test_a_camera_citation_steps_through_the_frames_around_it(footage, stored):
+    resp = client.get(f"/reports/{stored['report']}/citations/C1@14:00:04/around", headers=_headers(Role.ANALYST))
+
+    assert resp.status_code == 200, resp.text
+    # 1000 and 1004 are within 5 s of 1004; 1024 is not; the video frame is other footage.
+    assert [(f["segment_id"], f["cited"]) for f in resp.json()] == [(footage["first"], False), (footage["second"], True)]
+    assert client.get(f"/reports/{stored['report']}/citations/C9@00:00:00/around",
+                      headers=_headers(Role.ANALYST)).status_code == 404
+
+
+def test_a_report_opens_only_frames_near_its_evidence(footage, stored):
+    headers = _headers(Role.ANALYST)
+    for segment in ("first", "second", "frame"):
+        resp = client.get(f"/reports/{stored['report']}/frames/{footage[segment]}", headers=headers)
+        assert resp.status_code == 200 and resp.headers["content-type"] == "image/jpeg", segment
+    assert client.get(f"/reports/{stored['report']}/frames/{stored['far']}", headers=headers).status_code == 404
+
+
+def test_citation_footage_roles_operators_and_analysts_only(footage, stored):
+    paths = [f"/reports/{stored['report']}/frames/{footage['first']}",
+             f"/reports/{stored['report']}/citations/C1@14:00:00/around"]
+    for path in paths:
+        assert client.get(path).status_code == 401, path
+        assert client.get(path, headers=_headers(Role.ADMIN)).status_code == 403, path
+        assert client.get(path, headers=_headers(Role.OPERATOR)).status_code == 200, path
