@@ -812,7 +812,8 @@ export type ReportStatus = "queued" | "gathering_evidence" | "writing" | "done" 
 
 export interface ReportSummary {
   id: number;
-  alert_id: number;
+  // null on a report of a manual incident (OMNI-1405).
+  alert_id: number | null;
   status: ReportStatus;
   event_type: string;
   camera_id: number | null;
@@ -824,6 +825,32 @@ export interface ReportSummary {
   finished_at: string | null;
   // OMNI-1402: what happened, in one line with its citations; null on an older report or while it runs.
   headline: string | null;
+  // OMNI-1405: the manual incident (null on an alert's report), and the site the report spans, if any.
+  incident?: ManualIncident | null;
+  site_name?: string | null;
+}
+
+// A manual incident as stored with its report (OMNI-1405, D-75).
+export interface ManualIncident {
+  site_id: number;
+  site_name: string;
+  position: number;
+  video_id?: number;
+  camera_id?: number;
+  footage_name: string;
+  at_s?: number;
+  at?: string;
+  description: string | null;
+}
+
+// A camera of a site as the reporter used it: its position ("camera 2"), overlap with the report's own, frames cited.
+export interface ReportSiteMember {
+  position: number;
+  footage: string;
+  name: string;
+  offset_s: number;
+  overlap: number;
+  kept: number;
 }
 
 // One sentence and its grounding check: `grounded` is false when it cites nothing or a frame outside the evidence.
@@ -883,7 +910,16 @@ export interface ReportGeneration {
   opening?: CheckedSentence[];
   headline?: CheckedSentence[];
   grounding?: { sentences: number; flagged: number; flagged_sentences: string[]; bins_undescribed?: number[] };
-  evidence?: { q_text?: string; R_s?: number; footage?: string; alert_timestamp_s?: number; N?: number; bin_s?: number };
+  evidence?: {
+    q_text?: string;
+    R_s?: number;
+    footage?: string;
+    alert_timestamp_s?: number;
+    N?: number;
+    bin_s?: number;
+    // OMNI-1405: a report across the cameras of a site.
+    site?: { id: number; name: string; members: ReportSiteMember[]; cameras_cited: number; dropped_by_fov: number };
+  };
 }
 
 export interface Report extends ReportSummary {
@@ -939,6 +975,44 @@ export interface ReportFilters {
 // 202 with a new report, or the one already running or done for this alert.
 export async function generateReport(alertId: number): Promise<{ report_id: number; status: ReportStatus }> {
   return request("/reports/generate", { method: "POST", body: JSON.stringify({ alert_id: alertId }) });
+}
+
+// A report on a manual incident (OMNI-1405): a site, the camera it is seen from (its position), and the time
+// (at_s, seconds into that video, on a video site; at, the wall-clock time, on a camera site). Always a new report.
+export interface ManualIncidentIn {
+  site_id: number;
+  position: number;
+  at_s?: number;
+  at?: string;
+  description?: string;
+}
+
+export async function generateManualReport(incident: ManualIncidentIn): Promise<{ report_id: number; status: ReportStatus }> {
+  return request("/reports/generate", { method: "POST", body: JSON.stringify({ incident }) });
+}
+
+// --- Slice 14 · sites: cameras or videos that watch one place (OMNI-1404, D-75) ---
+
+export interface SiteMemberOut {
+  position: number;
+  camera_id: number | null;
+  video_id: number | null;
+  name: string;
+  offset_s: number;
+}
+
+export interface Site {
+  id: number;
+  name: string;
+  kind: "camera" | "video";
+  domain: string;
+  description: string | null;
+  members: SiteMemberOut[];
+  overlaps: { a: number; b: number; overlap: number }[];
+}
+
+export async function listSites(): Promise<Site[]> {
+  return request<Site[]>("/sites");
 }
 
 export async function getReport(id: number): Promise<Report> {

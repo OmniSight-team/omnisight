@@ -27,8 +27,11 @@ from reporter.settings import settings
 
 REPORT = text("""
     SELECT r.id, r.alert_id, r.status, r.model, r.narrative, r.timeline, r.generation, r.error, r.created_at,
-           r.finished_at, a.event_type, s.video_id, s.camera_id, v.filename
-    FROM reports r JOIN alerts a ON a.id = r.alert_id
+           r.finished_at, COALESCE(a.event_type, 'Manual incident') AS event_type,
+           COALESCE(s.video_id, CAST(r.incident->>'video_id' AS integer)) AS video_id,
+           COALESCE(s.camera_id, CAST(r.incident->>'camera_id' AS integer)) AS camera_id,
+           COALESCE(v.filename, r.incident->>'footage_name') AS filename
+    FROM reports r LEFT JOIN alerts a ON a.id = r.alert_id
     LEFT JOIN segments s ON s.id = a.segment_id LEFT JOIN videos v ON v.id = s.video_id
     WHERE r.id = :id
 """)

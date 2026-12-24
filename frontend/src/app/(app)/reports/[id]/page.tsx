@@ -9,7 +9,9 @@ import {
   type CheckedSentence,
   type Report,
   type ReportCitation,
+  type ReportSiteMember,
   type ReportStatus,
+  generateManualReport,
   generateReport,
   getReport,
 } from "@/lib/api-client";
@@ -27,6 +29,8 @@ import { BUTTON, PAGE, PRIMARY, RUNNING, StatusPill, eventName, exact, footageNa
 // OMNI-1401: every citation, in a sentence or in the evidence, opens the footage at that moment beside the
 // cited frame (`CitationViewer`). OMNI-1403: operators and analysts edit the text and finalise it; everyone who
 // reads it downloads the PDF (`ReportActions`). An edited report shows the edit, with the model's text a click away.
+// OMNI-1405: a report across the cameras of a site says which camera each timeline line's frames come from, and
+// groups its evidence by camera; a report can be on a manual incident instead of an alert.
 
 const REFRESH_MS = 2_000;
 // Who may edit and finalise (D-75); admins read and download only.
@@ -37,6 +41,32 @@ const STEPS: { status: ReportStatus; label: string }[] = [
   { status: "gathering_evidence", label: "Gathering the evidence" },
   { status: "writing", label: "Writing the account" },
 ];
+
+// The `footage` key of a citation's video or camera, as the reporter names a site's members.
+function footageOf(c: Pick<ReportCitation, "video_id" | "camera_id">): string {
+  return c.video_id !== null ? `video:${c.video_id}` : `camera:${c.camera_id}`;
+}
+
+// "camera 2 · 20231006_27_SN19_T1_192.168.0.13_1.mp4"
+function cameraLabel(m: ReportSiteMember): string {
+  return `camera ${m.position} · ${m.name}`;
+}
+
+// The site's cameras a timeline line cites, in site order.
+function CamerasOf({ ids, citations, members }: { ids: string[]; citations: ReportCitation[]; members: ReportSiteMember[] }) {
+  const footages = new Set(citations.filter((c) => ids.includes(c.id)).map(footageOf));
+  const cited = members.filter((m) => footages.has(m.footage));
+  if (cited.length === 0) return null;
+  return (
+    <span className="mt-0.5 flex flex-wrap gap-1.5">
+      {cited.map((m) => (
+        <span key={m.footage} className="max-w-full truncate rounded bg-ns-raised px-1.5 py-px text-xs text-ns-soft" title={m.name}>
+          {cameraLabel(m)}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 // A citation id as an anchor name: "C3@14:05:02-2" → "cite-C3-14-05-02-2".
 function anchor(id: string): string {
@@ -201,7 +231,9 @@ function Done({
   // The evidence's footage, not the alert's: a replay alert is on a camera, but its frames are the stored video's.
   const onVideo = ev.footage ? ev.footage.startsWith("video:") : report.video_id !== null;
   const video = report.citations.find((c) => c.video_id !== null);
-  const footage = onVideo && video ? (video.video ?? `Video ${video.video_id}`) : footageName(report);
+  // On a site the citations span several cameras, so the first one may not be where it was seen from (OMNI-1405).
+  const footage =
+    onVideo && video && !ev.site ? (video.video ?? `Video ${video.video_id}`) : footageName(report);
   // The edit when there is one (OMNI-1403), else the model's text.
   const edit = report.edited && !showOriginal ? report.edited : null;
   const opening = edit ? edit.opening : (g.opening ?? []);
@@ -213,10 +245,18 @@ function Done({
     ? { sentences: editChecked.length, flagged: editChecked.filter((s) => !s.grounded).length }
     : g.grounding;
   const fake = report.model === "fake" || g.backend === "fake";
+  const site = ev.site ?? null;
+  const what = report.alert_id === null ? "the incident" : "the alert";
   const window =
     ev.alert_timestamp_s !== undefined && ev.R_s !== undefined
-      ? `${moment(onVideo ? Math.max(0, ev.alert_timestamp_s - ev.R_s) : ev.alert_timestamp_s - ev.R_s, onVideo)} to ${moment(ev.alert_timestamp_s + ev.R_s, onVideo)}, ${ev.R_s} s either side of the alert at ${moment(ev.alert_timestamp_s, onVideo)}`
+      ? `${moment(onVideo ? Math.max(0, ev.alert_timestamp_s - ev.R_s) : ev.alert_timestamp_s - ev.R_s, onVideo)} to ${moment(ev.alert_timestamp_s + ev.R_s, onVideo)}, ${ev.R_s} s either side of ${what} at ${moment(ev.alert_timestamp_s, onVideo)}${site ? `, the same span on every camera of the site` : ""}`
       : null;
+  // The evidence by camera, in site order (OMNI-1405); one group on a report of one camera.
+  const groups = site
+    ? site.members
+        .map((m) => ({ member: m, citations: report.citations.filter((c) => footageOf(c) === m.footage) }))
+        .filter((group) => group.citations.length > 0)
+    : [{ member: null, citations: report.citations }];
 
   return (
     <div className="space-y-6">
@@ -234,7 +274,21 @@ function Done({
             <dd>{footageName(report)}</dd>
           </>
         )}
-        <dt className="text-ns-muted">{onVideo ? "Video" : "Camera"}</dt>
+        {site && (
+          <>
+            <dt className="text-ns-muted">Site</dt>
+            <dd>
+              {site.name} · evidence from {groups.length} of {site.members.length} cameras
+            </dd>
+          </>
+        )}
+        {report.incident && (
+          <>
+            <dt className="text-ns-muted">Incident</dt>
+            <dd>{report.incident.description ?? "No description"} · reported by hand (no alert)</dd>
+          </>
+        )}
+        <dt className="text-ns-muted">{site ? "Seen from" : onVideo ? "Video" : "Camera"}</dt>
         <dd>{footage}</dd>
         {window && (
           <>
@@ -315,6 +369,7 @@ function Done({
               ) : (
                 item.text
               )}
+              {site && <CamerasOf ids={item.citation_ids} citations={report.citations} members={site.members} />}
             </li>
           ))}
         </ol>
@@ -326,11 +381,24 @@ function Done({
         <h2 id="evidence" className="text-lg font-semibold">
           Evidence <span className="text-sm font-normal text-ns-muted">({report.citations.length} frames, in time order)</span>
         </h2>
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-          {report.citations.map((citation) => (
-            <Evidence key={citation.id} citation={citation} onOpen={onOpen} />
-          ))}
-        </ul>
+        {groups.map(({ member, citations }) => (
+          <div key={member?.footage ?? "all"} className="space-y-2">
+            {member && (
+              <h3 className="text-sm font-medium text-ns-soft">
+                {cameraLabel(member)}{" "}
+                <span className="font-normal text-ns-muted">
+                  · {citations.length} frame{citations.length === 1 ? "" : "s"}
+                  {member.overlap < 1 ? ` · overlap ${member.overlap}` : " · where it was seen from"}
+                </span>
+              </h3>
+            )}
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+              {citations.map((citation) => (
+                <Evidence key={citation.id} citation={citation} onOpen={onOpen} />
+              ))}
+            </ul>
+          </div>
+        ))}
       </section>
 
       <p className="text-[13px] text-ns-muted">
@@ -386,7 +454,16 @@ export default function ReportPage() {
     if (!report) return;
     setRetrying(true);
     try {
-      const { report_id } = await generateReport(report.alert_id);
+      const incident = report.incident;
+      const { report_id } =
+        report.alert_id !== null
+          ? await generateReport(report.alert_id)
+          : await generateManualReport({
+              site_id: incident!.site_id,
+              position: incident!.position,
+              ...(incident!.at_s !== undefined ? { at_s: incident!.at_s } : { at: incident!.at }),
+              ...(incident!.description ? { description: incident!.description } : {}),
+            });
       router.push(`/reports/${report_id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "The report could not be started again.");
@@ -409,7 +486,11 @@ export default function ReportPage() {
             <StatusPill status={report.status} />
           </div>
           <p className="mt-1 text-ns-muted">
-            Incident report #{report.id} on alert #{report.alert_id}, asked for{" "}
+            Incident report #{report.id} on{" "}
+            {report.alert_id !== null
+              ? `alert #${report.alert_id}`
+              : `a manual incident at ${report.incident?.at_s !== undefined ? moment(report.incident.at_s, true) : report.incident?.at ? exact.format(new Date(report.incident.at)) : "?"}`}
+            {report.site_name ? ` (site ${report.site_name})` : ""}, asked for{" "}
             {report.generated_by_email ? `by ${report.generated_by_email} ` : ""}on {exact.format(new Date(report.created_at))}
           </p>
         </div>

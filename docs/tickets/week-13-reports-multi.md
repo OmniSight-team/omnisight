@@ -86,12 +86,12 @@ The WTS dataset was shared with Ahmad on 8 Sep (Google Drive folder `WTS_DATASET
 
 ## OMNI-1405 · Reports across cameras · Thu 24 Dec
 
-- [ ] **Manual incident:** an operator picks a site and a time on the Reports page → **Generate report** (same
+- [x] **Manual incident:** an operator picks a site and a time on the Reports page → **Generate report** (same
       background job and statuses as a report from an alert)
-- [ ] Evidence comes from **all cameras of the site**, ranked with the new spatial term; the 2-frames-per-bin limit
+- [x] Evidence comes from **all cameras of the site**, ranked with the new spatial term; the 2-frames-per-bin limit
       stays; the kept frames should come from **more than one camera**
-- [ ] Timeline lines say **which camera**; the Report page shows evidence grouped by camera
-- [ ] A single-camera report still works exactly as before (reports 7 and 8 unchanged when re-run)
+- [x] Timeline lines say **which camera**; the Report page shows evidence grouped by camera
+- [x] A single-camera report still works exactly as before (reports 7 and 8 unchanged when re-run)
 
 ## OMNI-1406 · TC-7 (second half) and SM-6 · Thu 24 Dec
 

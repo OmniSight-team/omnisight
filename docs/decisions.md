@@ -2389,3 +2389,27 @@ stays unless it is named here.
   - **Time:** every view of a scenario has the same frame count (2,070, 2,206, 2,151 at 30 fps), and the car meets
     the pedestrian at the same second in each view on the frames above. The views are taken as starting together:
     **every offset is 0**, as D-75 assumed
+- **Amended 24 Dec (OMNI-1405), reports across cameras as built:**
+  - **Deviation: at most 6 of the 12 from one camera** (`PER_CAMERA = N / 2`, Ahmad's yes on 24 Dec). On a site,
+    going down the score order, a frame whose camera already has 6 kept frames is passed over, as a frame whose bin
+    already has 2 is (D-74). Off a site there is one camera and no such limit, so a single-camera report is
+    unchanged. **Why:** every WTS view keeps about one frame a second, so the incident's own camera (spatial 1)
+    had two frames in every 2 s bin, always a little above the others, and took all 12 places: report 17 (site 1,
+    camera 1 at 0:46.5) cited one camera of four. With the limit, the same incident (report 18) cites 6 + 6 from
+    two cameras
+  - **Which cameras fill the other 6 is up to the searches.** Each of the three searches takes its top K (50)
+    across the whole site, not per camera, so a camera whose frames match better takes most of them. On report 18
+    the two clip searches returned only camera 1, the frame search 37 frames of camera 4, 10 of camera 2 and none
+    of camera 3; camera 4 (overlap 0.2) filled the six places, camera 2 (0.5) scored lower (similarity 0.36 against
+    1.0). That is Algorithm 6 as written (lines 3-4), kept
+  - **Line 9 after the limits:** a camera of overlap 0 can take one of a bin's 2 places (and count
+    towards its own 6), and is then removed by line 9, so a report can keep fewer than 12 (Phase A's order: top N, then the FOV
+    filter)
+  - **A manual incident** is stored on the report (`reports.incident`, JSON: site, member, time, description;
+    `alert_id` empty). Its anchor frame, the one the window and `clip_alert` start from, is the site member's
+    admitted frame nearest the given time, within R (30 s); none there and the report fails saying so. Its search
+    text is the operator's description, else "{domain} footage of an incident"; the domain of footage with none
+    (an upload) is its site's
+  - **The prompt on a site** names each frame's camera ("[V3256@0:46.0] camera 1, t+0.5 s"), lists the site's
+    cameras, says their clocks are aligned and asks each timeline line to say which camera shows it. Off a site
+    the prompt is byte for byte the one before this ticket

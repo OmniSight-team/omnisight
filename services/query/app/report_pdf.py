@@ -81,8 +81,9 @@ def _thumb(path: str | None, root: str, width: float):
     return image
 
 
-def build(report, alert: Alert, thumbs: dict[str, str | None], thumbs_root: str, tz: ZoneInfo) -> bytes:
-    """The PDF of `report` (a `ReportOut`); `thumbs` maps each citation id to its thumbnail's path."""
+def build(report, alert: Alert | None, thumbs: dict[str, str | None], thumbs_root: str, tz: ZoneInfo) -> bytes:
+    """The PDF of `report` (a `ReportOut`); `thumbs` maps each citation id to its thumbnail's path. `alert` is None
+    on a report of a manual incident (OMNI-1405)."""
     g = report.generation or {}
     ev = g.get("evidence") or {}
     on_video = ev["footage"].startswith("video:") if ev.get("footage") else report.video_id is not None
@@ -100,7 +101,9 @@ def build(report, alert: Alert, thumbs: dict[str, str | None], thumbs_root: str,
     width = PAGE_W - 2 * MARGIN
     story = [
         Paragraph(f"Incident report #{report.id}", STYLES["title"]),
-        Paragraph(escape(f"{report.event_type} · {footage} · alert #{report.alert_id}"), STYLES["sub"]),
+        Paragraph(escape(" · ".join(x for x in (
+            report.event_type, report.site_name and f"site {report.site_name}", footage,
+            f"alert #{report.alert_id}" if report.alert_id is not None else None) if x)), STYLES["sub"]),
     ]
 
     status = []
@@ -156,20 +159,42 @@ def build(report, alert: Alert, thumbs: dict[str, str | None], thumbs_root: str,
                                       ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
         story.append(evidence)
 
-    story.append(Paragraph("The alert", STYLES["h2"]))
-    details = [
-        ("Event", alert.event_type), ("Severity", str(alert.severity)), ("Source", str(alert.source)),
-        ("Confidence", f"{alert.confidence:.2f}" if alert.confidence is not None else "-"),
-        ("Raised", when(alert.raised_at, tz)), ("Status", str(alert.status)),
-        ("Footage", footage),
-    ]
-    if ev.get("R_s") is not None and ev.get("alert_timestamp_s") is not None:
+    if alert is not None:
+        story.append(Paragraph("The alert", STYLES["h2"]))
+        details = [
+            ("Event", alert.event_type), ("Severity", str(alert.severity)), ("Source", str(alert.source)),
+            ("Confidence", f"{alert.confidence:.2f}" if alert.confidence is not None else "-"),
+            ("Raised", when(alert.raised_at, tz)), ("Status", str(alert.status)),
+            ("Footage", footage),
+        ]
+    else:
+        incident = report.incident or {}
+        at = (moment(incident["at_s"], True, tz) if incident.get("at_s") is not None
+              else when(datetime.fromisoformat(incident["at"]), tz) if incident.get("at") else "-")
+        story.append(Paragraph("The incident", STYLES["h2"]))
+        details = [
+            ("Reported", f"by {report.generated_by_email or 'a former user'}, by hand (no alert)"),
+            ("Description", incident.get("description") or "-"),
+            ("Site", incident.get("site_name") or "-"),
+            ("Seen from", f"camera {incident.get('position')} · {incident.get('footage_name') or footage}"),
+            ("At", at),
+        ]
+    if ev.get("R_s") is not None and ev.get("alert_timestamp_s") is not None and not ev.get("site"):
         t, r = ev["alert_timestamp_s"], ev["R_s"]
         start = max(0.0, t - r) if on_video else t - r
         window = (f"{moment(start, on_video, tz)} to {moment(t + r, on_video, tz)}, "
                   f"{r:g} s either side of the alert at {moment(t, on_video, tz)}")
         details.append(("Window", window))
     story.append(_pairs(details, width))
+
+    site = ev.get("site")
+    if isinstance(site, dict):
+        story.append(Paragraph(escape(f"The cameras of site {site.get('name')}"), STYLES["h2"]))
+        story.append(_pairs([
+            (f"camera {m['position']}", (f"{m['name']} · overlap {m['overlap']:g} · offset {m['offset_s']:g} s · "
+                                        f"{m['kept']} frame(s) cited"))
+            for m in site.get("members") or []
+        ], width))
 
     story.append(Paragraph("How it was made", STYLES["h2"]))
     grounding = g.get("grounding") or {}

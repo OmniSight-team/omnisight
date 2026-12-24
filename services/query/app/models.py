@@ -499,6 +499,7 @@ class Report(Base):
             "(status IN ('done', 'failed')) = (finished_at IS NOT NULL)", name="ck_reports_finished_when_final"
         ),
         CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="ck_reports_error_when_failed"),
+        CheckConstraint("(alert_id IS NULL) <> (incident IS NULL)", name="ck_reports_alert_or_incident"),
         CheckConstraint("(edited IS NULL) = (edited_at IS NULL)", name="ck_reports_edit_recorded"),
         CheckConstraint("(finalised_at IS NULL AND edited IS NULL) OR status = 'done'",
                         name="ck_reports_final_only_when_done"),
@@ -507,7 +508,11 @@ class Report(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # A report goes with its alert (and so with a deleted video, as alerts do).
-    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id", ondelete="CASCADE"), nullable=False, index=True)
+    alert_id: Mapped[int | None] = mapped_column(ForeignKey("alerts.id", ondelete="CASCADE"), index=True)
+    # OMNI-1405 (D-75): a report on a manual incident instead of an alert, for footage with no forecaster alert:
+    # {"site_id", "site_name", "position", "camera_id" | "video_id", "footage_name", "at_s" (a video's own seconds)
+    # | "at" (a camera's wall-clock time, ISO), "description"}. A report has an alert or a manual incident, never both.
+    incident: Mapped[dict | None] = mapped_column(JSONB)
     status: Mapped[ReportStatus] = mapped_column(
         _enum_column(ReportStatus, "report_status"), nullable=False, default=ReportStatus.QUEUED,
         server_default="queued",

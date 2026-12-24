@@ -18,6 +18,11 @@ carries must be one of the report's evidence. The headline is checked like any s
 "Unclear from the evidence", which claims nothing. A sentence that fails is kept with `grounded: false`, and the
 pages show it as "not cited", never as fact.
 
+**A site report (OMNI-1405, D-75)** gets its own prompt: the frames come from several cameras of one site, each
+frame preceded by its citation id, its camera ("camera 2", the member's position, with the file or camera name) and
+its time on the site's clock, so the model can say which view shows what. A report on footage in no site gets
+exactly D-74's prompt.
+
 Two backends behind one interface (D-74): `openai`, the real one (our vLLM deployment on Modal), and `fake`,
 fixed sentences citing the ids it is given, for tests and for building the pages before Modal works. A
 report written by the fake says so in its first words and stores `model = "fake"`.
@@ -45,7 +50,7 @@ from omnisight_common.reports import (  # noqa: F401 (re-exported)
 from PIL import Image
 from sqlalchemy import Engine
 
-from reporter.evidence import Incident, load_incident, query_text
+from reporter.evidence import Incident, footage_key, incident_of, incident_query
 from reporter.worker import Evidence, Job, Written
 
 log = logging.getLogger(__name__)
@@ -67,6 +72,27 @@ Write a structured incident dossier as JSON:
 - "opening": {{"text": "<one sentence saying what the frames show overall>", "cite": [<citation ids>]}}
 - "timeline": one entry per bin, in bin order, {{"bin": <bin number>, "sentences": [{{"text": "...", \
 "cite": [<citation ids>]}}]}}, with one or two sentences describing what is visible in that bin's frames.
+- "headline": {{"text": "<one short line naming what happened>", "cite": [<citation ids of the frames that \
+show it>]}}, written last, only from what the frames show. If the frames do not show what happened, the text is \
+exactly "{unclear}" and "cite" is empty.
+
+Cite every sentence: in its "cite", list the citation ids of the frames it describes, for example \
+["{example}"]. Describe only what is visible: people, vehicles, objects, where they are and how they move. \
+Do not guess who anyone is, what they intend, or anything the frames do not show."""
+
+# A site report (OMNI-1405, D-75): the same dossier, over several cameras that watch one place.
+SITE_TEMPLATE = """{hint} This is only a hint and may be wrong: name an event only if the frames show it.
+
+Below are the evidence frames from {count} cameras of one site, "{site}", that watch the same place from \
+different positions: {cameras}. Their clocks are aligned. The frames are in time order, grouped in \
+{bin_s:g}-second bins. Each frame is preceded by its citation id, its camera and its time relative to the \
+incident (t = the incident's moment, seen from {own}).
+
+Write a structured incident dossier as JSON:
+- "opening": {{"text": "<one sentence saying what the frames show overall>", "cite": [<citation ids>]}}
+- "timeline": one entry per bin, in bin order, {{"bin": <bin number>, "sentences": [{{"text": "...", \
+"cite": [<citation ids>]}}]}}, with one or two sentences describing what is visible in that bin's frames, each \
+saying which camera shows it (for example "Camera 2 shows ...").
 - "headline": {{"text": "<one short line naming what happened>", "cite": [<citation ids of the frames that \
 show it>]}}, written last, only from what the frames show. If the frames do not show what happened, the text is \
 exactly "{unclear}" and "cite" is empty.
@@ -127,7 +153,12 @@ class Bin:
 
     @property
     def t(self) -> float:
-        return self.frames[0].evidence.timestamp_s
+        return when(self.frames[0].evidence)
+
+
+def when(e: Evidence) -> float:
+    """A frame's time on the site's clock (its own time on footage in no site)."""
+    return e.site_t if e.site_t is not None else e.timestamp_s
 
 
 @dataclass
@@ -139,22 +170,43 @@ class Prompt:
 
     def messages(self) -> list[dict]:
         example = self.bins[0].ids[0]
-        content: list[dict] = [{"type": "text", "text": TEMPLATE.format(
-            event=self.incident.event_type, q_text=self.q_text, bin_s=self.bin_s, example=example,
-            unclear=UNCLEAR)}]
+        site = self.incident.site
+        if site is None:
+            text = TEMPLATE.format(event=self.incident.event_type, q_text=self.q_text, bin_s=self.bin_s,
+                                   example=example, unclear=UNCLEAR)
+        else:
+            text = SITE_TEMPLATE.format(
+                hint=self.hint(), count=len(site.members), site=site.name, bin_s=self.bin_s, example=example,
+                unclear=UNCLEAR, own=self.camera(self.incident.footage),
+                cameras=", ".join(f"{m.label} ({m.name})" for m in site.members))
+        content: list[dict] = [{"type": "text", "text": text}]
         for b in self.bins:
-            start, end = (rel(f.evidence.timestamp_s, self.incident) for f in (b.frames[0], b.frames[-1]))
+            start, end = (rel(when(f.evidence), self.incident) for f in (b.frames[0], b.frames[-1]))
             content.append({"type": "text", "text": f"Bin {b.number} ({start} to {end}):"})
             for f in b.frames:
-                content.append({"type": "text", "text": f"[{f.evidence.cite_id}] {rel(f.evidence.timestamp_s, self.incident)}"})
+                where = "" if site is None else f"{self.camera(footage_key(f.evidence.camera_id, f.evidence.video_id))}, "
+                content.append({"type": "text", "text": f"[{f.evidence.cite_id}] {where}{rel(when(f.evidence), self.incident)}"})
                 content.append({"type": "image_url", "image_url": {
                     "url": "data:image/jpeg;base64," + base64.b64encode(f.jpeg or b"").decode()}})
         return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}]
 
+    def camera(self, footage: str) -> str:
+        member = self.incident.site.member(footage) if self.incident.site else None
+        return member.label if member else footage
+
+    def hint(self) -> str:
+        """What the incident is said to be, for a site report: the alert's type, or the operator's description."""
+        own = self.camera(self.incident.footage)
+        if self.incident.alert_id is not None:
+            return f"An automatic detector raised an alert on {own} for: {self.incident.event_type} ({self.q_text})."
+        if self.incident.description:
+            return f"An operator reported an incident seen from {own}: {self.incident.description}."
+        return f"An operator reported an incident seen from {own}, without describing it."
+
 
 def rel(timestamp_s: float, incident: Incident) -> str:
-    """A frame's time from the alert's frame, e.g. "t-5.1 s", "t+0.0 s"."""
-    d = timestamp_s - incident.timestamp_s
+    """A frame's time (on the site's clock) from the incident's frame, e.g. "t-5.1 s", "t+0.0 s"."""
+    d = timestamp_s - incident.t_site
     return f"t{'-' if d < 0 else '+'}{abs(d):.1f} s"
 
 
@@ -193,7 +245,7 @@ def bins_of(evidence: list[Evidence], read_images: bool, long_side: int = LONG_S
     no longer stored is left out of the prompt and listed (the second value); its citation stays with the report."""
     by_bin: dict[int, list[Frame]] = {}
     missing = []
-    for e in sorted(evidence, key=lambda e: (e.timestamp_s, e.cite_id)):
+    for e in sorted(evidence, key=lambda e: (when(e), e.cite_id)):
         jpeg = None
         if read_images:
             if not e.frame_path or not Path(e.frame_path).is_file():
@@ -333,11 +385,11 @@ class NarrativeStage:
     long_side: int = LONG_SIDE
 
     def write(self, engine: Engine, job: Job, evidence: list[Evidence]) -> Written:
-        incident = load_incident(engine, job.alert_id)
+        incident = incident_of(engine, job)
         bins, missing = bins_of(evidence, read_images=self.backend.name != "fake", long_side=self.long_side)
         if not bins:
             raise ModelError("none of the evidence frames' images is stored any more")
-        prompt = Prompt(incident, query_text(incident.event_type, incident.domain), bins, self.bin_s)
+        prompt = Prompt(incident, incident_query(incident), bins, self.bin_s)
         started = time.perf_counter()
         answer = self.backend.complete(prompt)
         seconds = round(time.perf_counter() - started, 2)

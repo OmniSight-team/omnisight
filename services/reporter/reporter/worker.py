@@ -34,7 +34,8 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Job:
     report_id: int
-    alert_id: int
+    # None for a manual incident (OMNI-1405): the report holds it.
+    alert_id: int | None
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,8 @@ class Evidence:
     frame_path: str | None = None
     thumb_path: str | None = None
     score: float | None = None
+    # Its time on the site's clock (OMNI-1405): `timestamp_s` plus its member's offset; `timestamp_s` with no site.
+    site_t: float | None = None
 
 
 @dataclass

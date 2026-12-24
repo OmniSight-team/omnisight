@@ -15,6 +15,10 @@ camera's stored frames around it. The frames are served here, with this router's
 those near a frame the report cites. Footage that is gone (pruned, deleted file) is reported as not
 available, never as an error.
 
+A report can also start from a **manual incident** (OMNI-1405, D-75), for footage that has no forecaster alert:
+a site, the member it is seen from (its position, 1 by default) and a time, with an optional one-line description.
+It is written by the same job, across the site's cameras.
+
 A finished report can be edited, text only, and then finalised (OMNI-1403, D-75): the model's text
 stays as it was and the edit is stored beside it, each sentence checked as the model's are; a
 finalised report is read-only. `GET /reports/{id}/pdf` makes the PDF from the same data.
@@ -29,12 +33,22 @@ from fastapi.responses import FileResponse
 from omnisight_common import AlertStatus, Role
 from omnisight_common.reports import ReportStatus, ground, ground_headline
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import and_, or_, select
+from sqlalchemy import Integer, and_, cast, func, literal, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.db import get_db
 from app.deps import require_role
-from app.models import Alert, Camera, Report, ReportCitation, Segment, User, Video
+from app.models import (
+    Alert,
+    Camera,
+    Report,
+    ReportCitation,
+    Segment,
+    Site,
+    SiteMember,
+    User,
+    Video,
+)
 from app.settings import settings
 from app.videos import _thumb_url, _video_url
 
@@ -52,6 +66,13 @@ NOT_DONE_MESSAGE = "only a finished report can be edited or finalised"
 NO_PDF_MESSAGE = "only a finished report has a PDF"
 FINALISED_MESSAGE = "this report is finalised: it can no longer be edited"
 TIMELINE_MESSAGE = "an edit keeps the timeline's entries: one text for each"
+ALERT_OR_INCIDENT_MESSAGE = "give an alert_id or an incident, not both"
+SITE_NOT_FOUND_MESSAGE = "site not found"
+MEMBER_NOT_FOUND_MESSAGE = "the site has no member at that position"
+VIDEO_TIME_MESSAGE = "a video site's incident needs at_s, the seconds into the chosen video"
+CAMERA_TIME_MESSAGE = "a camera site's incident needs at, the wall-clock time"
+OUTSIDE_VIDEO_MESSAGE = "at_s is outside the video"
+MANUAL_EVENT = "Manual incident"
 # The longest text one field of an edit may hold.
 MAX_EDIT_CHARS = 4_000
 MAX_LIMIT = 500
@@ -59,8 +80,20 @@ MAX_LIMIT = 500
 AROUND_S = 5.0
 
 
+class ManualIncidentIn(BaseModel):
+    """A manual incident (OMNI-1405, D-75): the site, the member it is seen from (its position in the site), and the
+    time: `at_s`, seconds into that video, on a video site; `at`, the wall-clock time, on a camera site."""
+
+    site_id: int
+    position: int = Field(1, ge=1)
+    at_s: float | None = Field(None, ge=0)
+    at: datetime | None = None
+    description: str | None = Field(None, max_length=300)
+
+
 class GenerateIn(BaseModel):
-    alert_id: int
+    alert_id: int | None = None
+    incident: ManualIncidentIn | None = None
 
 
 class GenerateOut(BaseModel):
@@ -115,7 +148,8 @@ class AroundFrame(BaseModel):
 
 class ReportSummary(BaseModel):
     id: int
-    alert_id: int
+    # None on a report of a manual incident (OMNI-1405).
+    alert_id: int | None
     status: ReportStatus
     event_type: str
     camera_id: int | None
@@ -127,6 +161,10 @@ class ReportSummary(BaseModel):
     finished_at: datetime | None
     # OMNI-1402: what happened, in one line with its citations; None before it existed or while running.
     headline: str | None = None
+    # OMNI-1405: the manual incident (None on an alert's report), and the site the report spans: the manual
+    # incident's, or for an alert the one its footage belongs to (known once the evidence is gathered).
+    incident: dict | None = None
+    site_name: str | None = None
 
 
 class Edited(BaseModel):
@@ -167,14 +205,27 @@ class ReportOut(ReportSummary):
 Asker = aliased(User)
 
 
+# The footage a report is on: its alert's, or its manual incident's member (OMNI-1405).
+REPORT_CAMERA = func.coalesce(Alert.camera_id, cast(Report.incident["camera_id"].astext, Integer))
+REPORT_VIDEO = func.coalesce(Alert.video_id, cast(Report.incident["video_id"].astext, Integer))
+
+
 def _summary_query():
     return (
-        select(Report, Alert.event_type, Alert.camera_id, Camera.name, Alert.video_id, Video.filename, Asker.email)
-        .join(Alert, Alert.id == Report.alert_id)
-        .outerjoin(Camera, Camera.id == Alert.camera_id)
-        .outerjoin(Video, Video.id == Alert.video_id)
+        select(Report, func.coalesce(Alert.event_type, literal(MANUAL_EVENT)), REPORT_CAMERA, Camera.name,
+               REPORT_VIDEO, Video.filename, Asker.email)
+        .outerjoin(Alert, Alert.id == Report.alert_id)
+        .outerjoin(Camera, Camera.id == REPORT_CAMERA)
+        .outerjoin(Video, Video.id == REPORT_VIDEO)
         .outerjoin(Asker, Asker.id == Report.generated_by)
     )
+
+
+def _site_name(r: Report) -> str | None:
+    if r.incident:
+        return r.incident.get("site_name")
+    site = ((r.generation or {}).get("evidence") or {}).get("site")
+    return site.get("name") if isinstance(site, dict) else None
 
 
 def _summary_fields(row) -> dict:
@@ -183,6 +234,7 @@ def _summary_fields(row) -> dict:
         "id": r.id, "alert_id": r.alert_id, "status": r.status, "event_type": event_type, "camera_id": camera_id,
         "camera_name": camera_name, "video_id": video_id, "video_name": video_name, "generated_by_email": asker,
         "created_at": r.created_at, "finished_at": r.finished_at, "headline": _headline(r),
+        "incident": r.incident, "site_name": _site_name(r),
     }
 
 
@@ -261,7 +313,16 @@ def generate_report(
     db: Session = Depends(get_db),
     user: User = Depends(require_role(*REPORTERS)),
 ) -> GenerateOut:
-    """Queue a report on a confirmed alert: 202 with a new report, 200 with the one already running or done."""
+    """Queue a report on a confirmed alert: 202 with a new report, 200 with the one already running or done. Or on
+    a manual incident (OMNI-1405): always a new report, 202."""
+    if (payload.alert_id is None) == (payload.incident is None):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=ALERT_OR_INCIDENT_MESSAGE)
+    if payload.incident is not None:
+        report = Report(incident=_manual(db, payload.incident), status=ReportStatus.QUEUED, generated_by=user.id)
+        db.add(report)
+        db.commit()
+        response.status_code = status.HTTP_202_ACCEPTED
+        return GenerateOut(report_id=report.id, status=report.status)
     # Locked, so two clicks at once cannot queue two reports.
     alert = db.execute(select(Alert).where(Alert.id == payload.alert_id).with_for_update()).scalar_one_or_none()
     if alert is None:
@@ -279,6 +340,30 @@ def generate_report(
     db.commit()
     response.status_code = status.HTTP_202_ACCEPTED
     return GenerateOut(report_id=report.id, status=report.status)
+
+
+def _manual(db: Session, incident: ManualIncidentIn) -> dict:
+    """The manual incident as it is stored with the report: checked against its site, with the names it had."""
+    site = db.get(Site, incident.site_id)
+    if site is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SITE_NOT_FOUND_MESSAGE)
+    member = db.scalar(select(SiteMember).where(SiteMember.site_id == site.id, SiteMember.position == incident.position))
+    if member is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=MEMBER_NOT_FOUND_MESSAGE)
+    stored = {"site_id": site.id, "site_name": site.name, "position": member.position,
+              "description": (incident.description or "").strip() or None}
+    if member.video_id is not None:
+        video = db.get(Video, member.video_id)
+        if incident.at_s is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=VIDEO_TIME_MESSAGE)
+        if video.duration_s is not None and incident.at_s > video.duration_s:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=OUTSIDE_VIDEO_MESSAGE)
+        return stored | {"video_id": video.id, "footage_name": video.filename, "at_s": incident.at_s}
+    if incident.at is None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=CAMERA_TIME_MESSAGE)
+    at = incident.at if incident.at.tzinfo else incident.at.replace(tzinfo=ZoneInfo(settings.report_timezone))
+    camera = db.get(Camera, member.camera_id)
+    return stored | {"camera_id": camera.id, "footage_name": camera.name, "at": at.isoformat()}
 
 
 @router.get("", response_model=list[ReportSummary])
@@ -299,7 +384,7 @@ def list_reports(
         query = query.where(Report.created_at >= from_)
     if to is not None:
         query = query.where(Report.created_at <= to)
-    for column, value in ((Alert.camera_id, camera_id), (Alert.video_id, video_id), (Report.status, status_)):
+    for column, value in ((REPORT_CAMERA, camera_id), (REPORT_VIDEO, video_id), (Report.status, status_)):
         if value is not None:
             query = query.where(column == value)
     rows = db.execute(query.order_by(Report.created_at.desc(), Report.id.desc()).limit(limit)).all()
@@ -455,6 +540,7 @@ def report_pdf(
         .outerjoin(Segment, Segment.id == ReportCitation.segment_id)
         .where(ReportCitation.report_id == report_id)
     ).all())
-    pdf = build(report, db.get(Alert, report.alert_id), thumbs, settings.thumbs_path, ZoneInfo(settings.report_timezone))
+    alert = db.get(Alert, report.alert_id) if report.alert_id is not None else None
+    pdf = build(report, alert, thumbs, settings.thumbs_path, ZoneInfo(settings.report_timezone))
     return Response(content=pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="incident-report-{report_id}.pdf"'})

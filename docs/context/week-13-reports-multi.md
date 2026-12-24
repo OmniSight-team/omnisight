@@ -311,3 +311,87 @@ both: staged pedestrian-vehicle events, several fixed overhead cameras per event
 
 Three WTS scenarios (11 overhead views) are in the system with both vectors and are sites 1-3, with hand-set
 overlaps and no offsets. Reports across them are OMNI-1405.
+
+## OMNI-1405 · Reports across cameras
+
+### Why this ticket exists
+
+A report so far looks at one camera. On a site (OMNI-1404) the same moment is filmed from several places, and an
+operator may see something no detector raised. This ticket lets a report start from a site and a time, and makes
+Algorithm 6 search every camera of the site, with the spatial term (line 6) and the FOV filter (line 9) Phase A
+wrote for that.
+
+### What was done
+
+- **Manual incident:** `reports.incident` (JSON) next to a now optional `alert_id`, one of the two always set
+  (migration `d0a5b2c7e4f6`). `POST /reports` takes `incident` {site, camera position, time as seconds into a
+  video or a wall-clock time for cameras, optional description}; checked (the camera exists in the site, the time
+  is inside the video) and always queued as a new report. On the Reports page a form for operators and analysts:
+  site, "Seen on" camera, time, description, **Generate report**
+- **The reporter across a site** (`evidence.py`): the incident's footage brings its site (members, offsets,
+  overlaps). The window has one clause per member on the site's clock; temporal and bins use the site's clock;
+  spatial is 1 on the incident's camera, the overlap on another, 0 outside the site; line 9 drops what has overlap
+  0. A manual incident's anchor is the nearest stored frame to its time within 30 s
+- **The prompt on a site** names each frame's camera and the site's cameras; off a site it is unchanged
+  (byte-identical, checked against the code before this ticket)
+- **The Report page** shows the site, the incident, each timeline line's cameras (chips from its citations) and
+  the evidence grouped by camera with its overlap; the list says "Site …"; the PDF lists the site's cameras with
+  overlap, offset and frames cited
+- **First real report (17)** on site 1, camera 1 at 0:46.5: done, every sentence cited, but **all 12 frames from
+  camera 1**. Each WTS view keeps about a frame a second, so the incident's camera had 2 frames in every bin and,
+  with spatial 1 against 0.5, took both places of every bin
+- **With Ahmad's yes, at most 6 of 12 from one camera on a site** (D-75 amended 24 Dec, a deviation): passed over
+  like a full bin. Re-run as report 18: 6 frames of camera 1, 6 of camera 4
+- Why camera 4 (overlap 0.2) and not 2 or 3 (0.5): each search takes its top 50 across the site; the clip
+  searches returned only camera 1, the frame search mostly camera 4 (37), some of camera 2 (10, lower
+  similarity), none of camera 3. Algorithm 6 as written; recorded in D-75
+- Found outside the ticket: the model filed three lines of report 18 under the bin after their own, so those
+  lines carry the wrong time (K-52)
+
+### Verification performed
+
+- Reporter tests 48 passed (11 in `test_site_evidence.py`: spatial and site clock, bins, the window's clauses,
+  line 9, the site prompt and the one-camera prompt, the 6-per-camera limit and none off a site, a manual
+  incident and an alert on a site member end to end, footage that left its site, no frame near the time); query
+  `test_reports_manual`, `test_reports`, `test_sites` 41 passed; ruff, `tsc --noEmit` and eslint clean
+- **Single camera unchanged:** alerts 66 and 67 re-run as reports 15 and 16 keep exactly the frames and ranks of
+  reports 7/8 and 13/14 (same evidence JSON); only the model's wording differs, as it does between any two runs.
+  tc7: 15 pass, 16 fails on an uncited headline (as report 13 did)
+- **Across cameras on the real stack** (site 1, SN19, camera 1 at 0:46.5, no description, warm model):
+
+  | Report | Limit | Cameras cited | Frames per camera | tc7 | Report / model time |
+  |---|---|---|---|---|---|
+  | 17 | none | 1 | 12 | pass (4 sentences) | 35.1 s / 19.0 s |
+  | 18 | 6 per camera | 2 | 6 + 6 (cameras 1 and 4) | fail: headline uncited (1 of 11) | 33.5 s / 23.3 s |
+
+  And from the form in the browser (site 2, SY1, camera 1 at 0:33, "a car hits a pedestrian"):
+
+  | Report | Cameras cited | Frames per camera | tc7 | Report / model time |
+  |---|---|---|---|---|
+  | 19 | - | - | failed: "the answer is not the dossier asked for" | - |
+  | 20 ("Try again" on 19) | 2 | 6 + 6 (cameras 1 and 2) | pass (12 of 12 cited, headline too) | 34.1 s / 29.4 s |
+
+  Report 19's answer was not kept; the same call repeated by hand came back whole, and report 20's used 843 of
+  the 1,024 output tokens, so 19 most likely ran past the limit and was cut off (K-53)
+
+  Report 18's timeline describes a parked car with people near it on camera 1, then a pedestrian crossing on
+  camera 4. Its headline "Pedestrian crossing the street" has no citation, the same failure as reports 13 and 16
+
+- **In Chrome, signed in as operator:** the form lists the sites and, per site, its cameras by position; it
+  queued report 19 and opened its page with the progress steps; "Try again" queued report 20. Reports 18 and 20
+  show the site, "evidence from 2 of N cameras", the incident and its description, each timeline line's camera
+  and the evidence grouped by camera with its overlap ("where it was seen from" on the incident's camera)
+- **Fixed on the way:** report 20's "Seen from" named camera 2. The page took the first video citation's name,
+  which on a site can be another camera (camera 2's 0:09 came first); on a site it now names the report's own
+  footage, as the title does
+
+### Not verified
+
+- Site 3, a camera site (only video sites exist), and an admin's view of a site report
+- Sites 2 and 3 in full, and reports read against WTS's captions: OMNI-1406
+
+### Result
+
+A report can start from a site and a time, searches every camera of the site, and with the 6-per-camera limit
+cites more than one camera (reports 18 and 20: 2 cameras each). The form works in the browser. Single-camera
+reports are unchanged. A site report's longer answer can run past the model's token limit (K-53).

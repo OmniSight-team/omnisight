@@ -13,10 +13,16 @@ import {
   listReports,
 } from "@/lib/api-client";
 
+import { useAuth } from "@/lib/auth-context";
+
+import { ManualIncidentForm } from "./manual-incident";
 import { CONTROL, PAGE, RUNNING, STATUS, StatusPill, ago, eventName, exact, footageName, plainHeadline } from "./shared";
 
 // The reports list (OMNI-1305, FR-7): every report generated, newest first, searchable by the day it was asked
-// for and by camera. Refreshed every 3 s while one is still being written, so it turns "Ready" by itself.
+// for and by camera. Refreshed every 3 s while one is still being written, so it turns "Ready" by itself. Operators
+// and analysts can also ask for a report on a manual incident across a site's cameras (OMNI-1405).
+
+const REPORTERS = new Set(["operator", "analyst"]);
 
 const REFRESH_MS = 3_000;
 
@@ -26,6 +32,7 @@ function dayBound(day: string, end: boolean): string {
 }
 
 export default function ReportsPage() {
+  const { user } = useAuth();
   const [reports, setReports] = useState<ReportSummary[] | null>(null);
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -81,9 +88,12 @@ export default function ReportsPage() {
       <div>
         <h1 className="text-2xl leading-tight font-semibold">Incident reports</h1>
         <p className="mt-1 text-ns-muted">
-          Every report generated, newest first. A report is asked for on a confirmed alert, from the Alerts page.
+          Every report generated, newest first. A report is asked for on a confirmed alert, from the Alerts page, or on
+          an incident you saw, below.
         </p>
       </div>
+
+      {user !== null && REPORTERS.has(user.role) && <ManualIncidentForm />}
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
         <label className="flex items-center gap-2">
@@ -142,7 +152,8 @@ export default function ReportsPage() {
                   <span className="font-medium">{eventName(report.event_type)}</span>
                   <span className="text-ns-muted">
                     {" "}
-                    · {report.video_id !== null ? "Video" : "Camera"} · {footageName(report)}
+                    · {report.site_name ? `Site ${report.site_name}` : report.video_id !== null ? "Video" : "Camera"} ·{" "}
+                    {footageName(report)}
                   </span>
                   {report.headline && (
                     <span className="mt-0.5 block text-sm text-ns-soft">{plainHeadline(report.headline)}</span>
