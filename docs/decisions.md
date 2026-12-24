@@ -2413,3 +2413,11 @@ stays unless it is named here.
   - **The prompt on a site** names each frame's camera ("[V3256@0:46.0] camera 1, t+0.5 s"), lists the site's
     cameras, says their clocks are aligned and asks each timeline line to say which camera shows it. Off a site
     the prompt is byte for byte the one before this ticket
+- **Amended 24 Dec (OMNI-1406), measuring reports across cameras:**
+  - **The model's output limit is 2,048 tokens**, not D-74's 1,024: a site report's answer (a camera named in each
+    line) reached 843 tokens, and report 19 failed with an answer that was most likely cut off (K-53). An answer
+    cut off at the limit now fails saying so. The server's context (16,384) holds it
+  - **`reporter.tc7` counts cameras:** a report on a site passes only if its sentences cite frames of at least 2 of
+    its cameras (TC-7: "each spanning ≥ 2 overlapping cameras")
+  - **SM-6 is read by hand** against WTS's captions and the cited frames, on Phase A's checklist (right cameras, right
+    order, claims grounded in the evidence); no second model checks content (D-74)

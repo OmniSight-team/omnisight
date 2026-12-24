@@ -11,7 +11,8 @@ A report passes when: it is `done`; a vision-language model wrote it (not the fa
 at least one timeline entry; every entry has a time and at least one sentence; every sentence (the opening's
 too) is grounded, i.e. cites at least one id and only ids of the report's evidence; every cited id is a stored
 citation. From OMNI-1402 (D-75) the headline is one of those sentences ("Unclear from the evidence" claims nothing
-and passes); a report made before it has none, and is not failed for that. The time to generate is recorded three ways: from the request to the end (what the operator waits),
+and passes); a report made before it has none, and is not failed for that. TC-7's second half (OMNI-1406): a
+report on a site must cite frames of at least 2 of its cameras in its sentences. The time to generate is recorded three ways: from the request to the end (what the operator waits),
 the reporter's own run, and the model's call alone.
 """
 
@@ -35,10 +36,16 @@ REPORT = text("""
     LEFT JOIN segments s ON s.id = a.segment_id LEFT JOIN videos v ON v.id = s.video_id
     WHERE r.id = :id
 """)
-CITATIONS = text("SELECT cite_id FROM report_citations WHERE report_id = :id")
+CITATIONS = text("SELECT cite_id, camera_id, video_id FROM report_citations WHERE report_id = :id")
+MIN_CAMERAS = 2  # TC-7: "each spanning >= 2 overlapping cameras"
 
 
-def check(row, stored: set[str]) -> dict:
+def footage(camera_id: int | None, video_id: int | None) -> str:
+    return f"video:{video_id}" if video_id is not None else f"camera:{camera_id}"
+
+
+def check(row, stored: dict[str, str]) -> dict:
+    """`stored`: each stored citation id and its footage (`video:3256`)."""
     g = row["generation"] or {}
     headline = g.get("headline") or []
     opening = g.get("opening") or []
@@ -62,9 +69,13 @@ def check(row, stored: set[str]) -> dict:
     flagged = [s["text"] for s in sentences if not s["grounded"]]
     if flagged:
         problems.append(f"{len(flagged)} of {len(sentences)} sentences not cited")
-    unknown = sorted(cited - stored)
+    unknown = sorted(cited - set(stored))
     if unknown:
         problems.append(f"cites ids that are not stored citations: {unknown}")
+    site = (g.get("evidence") or {}).get("site")
+    cameras = sorted({stored[i] for i in cited if i in stored})
+    if site and len(cameras) < MIN_CAMERAS:
+        problems.append(f"cites {len(cameras)} camera(s) of site {site['name']!r}, fewer than {MIN_CAMERAS}")
     waited = (row["finished_at"] - row["created_at"]).total_seconds() if row["finished_at"] else None
     return {
         "report": row["id"], "alert": row["alert_id"], "event": row["event_type"],
@@ -75,6 +86,8 @@ def check(row, stored: set[str]) -> dict:
         "seconds_reporter": g.get("seconds"), "seconds_model": g.get("model_seconds"),
         "usage": g.get("usage"),
         "evidence_frames": len(stored), "bins": len((g.get("evidence") or {}).get("bins", [])),
+        "site": site["name"] if site else None, "site_cameras": len(site["members"]) if site else None,
+        "cameras_cited": cameras,
         "timeline_entries": len(timeline), "sentences": len(sentences), "flagged": flagged,
         "bins_undescribed": (g.get("grounding") or {}).get("bins_undescribed"),
         "headline": " ".join(s["text"] for s in headline) or None,
@@ -95,7 +108,7 @@ def main(argv: list[str]) -> int:
             if row is None:
                 print(f"report {report_id}: no such report")
                 continue
-            stored = {r.cite_id for r in conn.execute(CITATIONS, {"id": report_id})}
+            stored = {r.cite_id: footage(r.camera_id, r.video_id) for r in conn.execute(CITATIONS, {"id": report_id})}
             results.append(check(row, stored))
     for r in results:
         print(f"report {r['report']} (alert {r['alert']}, {r['event']}, {r['footage']}): "
@@ -106,6 +119,9 @@ def main(argv: list[str]) -> int:
               f"reporter {r['seconds_reporter']} s, model call {r['seconds_model']} s")
         print(f"  {r['evidence_frames']} frames in {r['bins']} bins -> {r['timeline_entries']} timeline entries, "
               f"{r['sentences']} sentences, {len(r['flagged'])} not cited")
+        if r["site"]:
+            print(f"  site {r['site']}: {len(r['cameras_cited'])} of {r['site_cameras']} cameras cited "
+                  f"({', '.join(r['cameras_cited'])})")
         if r["headline"]:
             print(f"  HEADLINE: {r['headline']}")
         print("  " + (r["narrative"] or "").replace("\n", "\n  "))

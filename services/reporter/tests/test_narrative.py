@@ -116,8 +116,8 @@ def test_bins_are_numbered_in_time_order_and_a_missing_image_is_left_out(tmp_pat
 class _Post:
     """Stands in for `httpx.post`: records the call and returns `answer` (a dict, an exception, or a status)."""
 
-    def __init__(self, answer):
-        self.answer, self.calls = answer, []
+    def __init__(self, answer, finish_reason="stop"):
+        self.answer, self.calls, self.finish_reason = answer, [], finish_reason
 
     def __call__(self, url, json, timeout, headers):
         self.calls.append({"url": url, "json": json, "timeout": timeout, "headers": headers})
@@ -126,7 +126,8 @@ class _Post:
         if isinstance(self.answer, int):
             return httpx.Response(self.answer, text="no GPU", request=httpx.Request("POST", url))
         content = json_dumps(self.answer)
-        return httpx.Response(200, json={"choices": [{"message": {"content": content}}], "usage": {"prompt_tokens": 9}},
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}, "finish_reason": self.finish_reason}],
+                                         "usage": {"prompt_tokens": 9}},
                               request=httpx.Request("POST", url))
 
 
@@ -227,6 +228,16 @@ def test_a_bin_the_model_skips_is_recorded(alert, tmp_path, monkeypatch):
 def test_a_model_that_cannot_answer_fails_the_report_with_the_reason(alert, tmp_path, monkeypatch, answer, message):
     monkeypatch.setattr(narrative.httpx, "post", _Post(answer))
     with pytest.raises(ModelError, match=message):
+        NarrativeStage(_backend(), BIN_S).write(engine, Job(alert["report"], alert["alert"]), _evidence(tmp_path))
+
+
+def test_an_answer_cut_off_at_the_token_limit_says_so(alert, tmp_path, monkeypatch):
+    monkeypatch.setattr(narrative.httpx, "post", _Post('{"opening": {"text": "A car [C7@10:00:58]', "length"))
+    with pytest.raises(ModelError, match="cut off at its token limit"):
+        NarrativeStage(_backend(), BIN_S).write(engine, Job(alert["report"], alert["alert"]), _evidence(tmp_path))
+    # Not cut off: the old message.
+    monkeypatch.setattr(narrative.httpx, "post", _Post("no JSON here"))
+    with pytest.raises(ModelError, match="not the dossier"):
         NarrativeStage(_backend(), BIN_S).write(engine, Job(alert["report"], alert["alert"]), _evidence(tmp_path))
 
 

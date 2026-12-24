@@ -395,3 +395,45 @@ wrote for that.
 A report can start from a site and a time, searches every camera of the site, and with the 6-per-camera limit
 cites more than one camera (reports 18 and 20: 2 cameras each). The form works in the browser. Single-camera
 reports are unchanged. A site report's longer answer can run past the model's token limit (K-53).
+
+## OMNI-1406 · TC-7 (second half) and SM-6
+
+### Why this ticket exists
+
+TC-7 asks for an evidence-grounded report across at least 2 overlapping cameras on at least 2 incidents; SM-6 asks
+whether such reports get the cameras, the order and the facts right. OMNI-1405 made the reports; this ticket
+measures them on the three WTS scenarios against WTS's own captions.
+
+### What was done
+
+- **K-53 first:** the model's output limit raised from 1,024 to 2,048 tokens (`VLM_MAX_TOKENS`; the Modal server's
+  context is 16,384), and an answer cut off at the limit now fails saying so, with its end in the log. Test added
+- **`reporter.tc7` counts cameras:** a site report must cite frames of at least 2 cameras in its sentences; it
+  prints "N of M cameras cited". Tests added (`test_tc7.py`)
+- **A run rule fixed before the runs:** camera 1 of each site, the middle of the caption's last phase, the
+  description "a car and a pedestrian". Reports 21-23 queued one after the other, warm model
+- **Read each report** against the captions and a sheet of its 12 cited frames
+  (`docs/evidence/reports/frames-report-{21,22,23}.jpg`)
+- **Screenshots** in `docs/evidence/reports/`: report 22's header, its timeline with cameras, a clicked citation
+  (0:36.6, the pedestrian on the road, next to a line saying he is crossing), its evidence by camera, and report
+  13 edited and finalised. The PDF could not be captured: Chrome's PDF viewer is closed to the browser tools, and
+  the PDF is served as a download
+
+### Verification performed
+
+- Reporter tests 52 passed; ruff clean
+- `reporter.tc7 21 22 23`: 22 and 23 PASS, 21 FAIL (uncited headline); 2, 3, 2 cameras cited
+- Times 21.7-33.0 s in the reporter, 18.1-25.7 s in the model; output 482-713 tokens, none cut off
+- The full reading is in `results.md` (OMNI-1406 entry)
+
+### Not verified
+
+- More than one run per scenario; a camera site; other descriptions or incident times
+- The PDF screenshot (for Ahmad to take)
+
+### Result
+
+TC-7's second half passes on two scenarios (reports 22, 23: 3 and 2 cameras, every line timestamped and cited).
+SM-6 is partly met: cameras and order are right in all three, but no report names the collision or the near miss,
+and report 22's lines contradict their own frames. Given "a car hits a pedestrian" (report 20), the model did see
+the fall.

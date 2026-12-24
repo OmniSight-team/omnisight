@@ -214,6 +214,7 @@ def rel(timestamp_s: float, incident: Incident) -> str:
 class Answer:
     content: str
     usage: dict = field(default_factory=dict)
+    finish_reason: str | None = None  # "length": cut off at max_tokens (K-53)
 
 
 class Backend(Protocol):
@@ -289,7 +290,8 @@ class OpenAIBackend:
         if response.status_code != 200:
             raise ModelError(f"the vision-language model answered {response.status_code}: {response.text[:200]}")
         answer = response.json()
-        return Answer(answer["choices"][0]["message"]["content"] or "", answer.get("usage") or {})
+        choice = answer["choices"][0]
+        return Answer(choice["message"]["content"] or "", answer.get("usage") or {}, choice.get("finish_reason"))
 
 
 @dataclass
@@ -394,7 +396,15 @@ class NarrativeStage:
         answer = self.backend.complete(prompt)
         seconds = round(time.perf_counter() - started, 2)
         known = {e.cite_id for e in evidence}
-        parsed = parse(answer.content)
+        try:
+            parsed = parse(answer.content)
+        except ModelError:
+            log.warning("report %s: an answer that is not the dossier (finish %s), ending %r", job.report_id,
+                        answer.finish_reason, answer.content[-300:])
+            if answer.finish_reason == "length":  # K-53
+                raise ModelError("the vision-language model's answer was cut off at its token limit "
+                                 "(VLM_MAX_TOKENS) before the dossier was complete") from None
+            raise
         opening, timeline, undescribed = account(parsed, bins, known)
         headline = ground_headline(rendered(parsed.get("headline")), known)
         checked = headline + opening + [s for e in timeline for s in e["sentences"]]
@@ -408,6 +418,7 @@ class NarrativeStage:
             generation={
                 "backend": self.backend.name, "model": self.backend.model, "revision": self.backend.revision,
                 "gpu": self.backend.gpu, "model_seconds": seconds, "usage": answer.usage,
+                "finish_reason": answer.finish_reason,
                 "prompt": {"instruction": INSTRUCTION, "long_side": self.long_side, "bins": len(bins),
                            "frames": sum(len(b.frames) for b in bins),
                            "images": sum(f.jpeg is not None for b in bins for f in b.frames), "frames_missing": missing},

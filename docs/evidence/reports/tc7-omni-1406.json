@@ -1,0 +1,181 @@
+[
+  {
+    "report": 21,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20231006_27_SN19_T1_192.168.0.12_2.mp4",
+    "pass": false,
+    "problems": [
+      "1 of 9 sentences not cited"
+    ],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 33.4,
+    "seconds_reporter": 32.98,
+    "seconds_model": 19.41,
+    "usage": {
+      "total_tokens": 3254,
+      "prompt_tokens": 2732,
+      "completion_tokens": 522,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 7,
+    "site": "WTS 20231006_27_SN19_T1",
+    "site_cameras": 4,
+    "cameras_cited": [
+      "video:3256",
+      "video:3257"
+    ],
+    "timeline_entries": 7,
+    "sentences": 9,
+    "flagged": [
+      "A car drives past a person standing near it."
+    ],
+    "bins_undescribed": [],
+    "headline": "A car drives past a person standing near it.",
+    "narrative": "A car is seen driving on a road, and a person appears to be walking near the vehicle. [V3256@0:46.0, V3256@0:47.0]\nThe scene shows a road with a car and a person standing near the vehicle. [V3257@0:33.0]\nThe scene remains unchanged, showing the car and the person near it. [V3257@0:39.0]\nThe scene continues to show the car and the person near it. [V3257@0:42.0]\nThe scene still shows the car and the person near it. [V3257@0:43.0]\nThe scene captures the car moving forward while the person stands nearby. [V3256@0:46.0]\nThe car continues to move forward, and the person remains near it. [V3256@0:47.0]\nThe car is seen further down the road, and the person is still near it. [V3256@0:50.0]"
+  },
+  {
+    "report": 22,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20230707_25_SY1_T1_Camera3_2.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 29.6,
+    "seconds_reporter": 28.6,
+    "seconds_model": 25.72,
+    "usage": {
+      "total_tokens": 3417,
+      "prompt_tokens": 2704,
+      "completion_tokens": 713,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 9,
+    "site": "WTS 20230707_25_SY1_T1",
+    "site_cameras": 3,
+    "cameras_cited": [
+      "video:3248",
+      "video:3249",
+      "video:3250"
+    ],
+    "timeline_entries": 9,
+    "sentences": 11,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "Unclear from the evidence",
+    "narrative": "A pedestrian is seen crossing the road at a crosswalk, while cars are parked nearby. [V3248@0:10.0, V3250@0:31.5]\nA pedestrian is crossing the road at a crosswalk, as seen from camera 2. [V3248@0:10.0]\nA pedestrian is crossing the road at a crosswalk, as seen from camera 3. [V3250@0:31.5]\nA pedestrian is crossing the road at a crosswalk, as seen from camera 2. [V3248@0:33.4, V3248@0:33.6]\nA pedestrian is crossing the road at a crosswalk, as seen from camera 2. [V3248@0:35.2, V3248@0:35.3]\nA pedestrian is crossing the road at a crosswalk, as seen from camera 1. [V3249@0:36.6, V3249@0:37.6]\nA pedestrian is crossing the road at a crosswalk, as seen from camera 1. [V3249@0:38.6]\nA pedestrian is crossing the road at a crosswalk, as seen from camera 1. [V3249@0:47.6]\nA pedestrian is crossing the road at a crosswalk, as seen from camera 1. [V3249@0:49.6]\nA pedestrian is crossing the road at a crosswalk, as seen from camera 1. [V3249@0:51.6]"
+  },
+  {
+    "report": 23,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20230929_31_CY5_T1_192.168.0.13_4.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 21.9,
+    "seconds_reporter": 21.68,
+    "seconds_model": 18.11,
+    "usage": {
+      "total_tokens": 3238,
+      "prompt_tokens": 2756,
+      "completion_tokens": 482,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 8,
+    "site": "WTS 20230929_31_CY5_T1",
+    "site_cameras": 4,
+    "cameras_cited": [
+      "video:3251",
+      "video:3254"
+    ],
+    "timeline_entries": 8,
+    "sentences": 10,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "Pedestrian crosses the crosswalk. [V3251@0:27.0, V3254@0:30.0]",
+    "narrative": "A pedestrian crosses a crosswalk while a car is parked nearby. [V3251@0:27.0, V3254@0:30.0]\nA pedestrian is crossing a crosswalk on the right side of the road. [V3251@0:27.0]\nThe pedestrian continues to cross the crosswalk. [V3254@0:30.0]\nThe pedestrian has almost reached the other side of the crosswalk. [V3254@0:32.0]\nThe pedestrian has fully crossed the crosswalk. [V3251@0:37.0]\nThe pedestrian is now standing on the other side of the crosswalk. [V3254@0:40.0]\nThe pedestrian is still standing on the other side of the crosswalk. [V3254@0:41.0]\nThe pedestrian remains stationary on the other side of the crosswalk. [V3251@0:42.0]\nThe pedestrian is still on the other side of the crosswalk. [V3251@0:44.0]"
+  },
+  {
+    "report": 18,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20231006_27_SN19_T1_192.168.0.12_2.mp4",
+    "pass": false,
+    "problems": [
+      "1 of 11 sentences not cited"
+    ],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 34.7,
+    "seconds_reporter": 33.52,
+    "seconds_model": 23.27,
+    "usage": {
+      "total_tokens": 3369,
+      "prompt_tokens": 2775,
+      "completion_tokens": 594,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 9,
+    "site": "WTS 20231006_27_SN19_T1",
+    "site_cameras": 4,
+    "cameras_cited": [
+      "video:3255",
+      "video:3256"
+    ],
+    "timeline_entries": 9,
+    "sentences": 11,
+    "flagged": [
+      "Pedestrian crossing the street"
+    ],
+    "bins_undescribed": [],
+    "headline": "Pedestrian crossing the street",
+    "narrative": "A car is parked on the side of a road, and there are pedestrians nearby. [V3256@0:45.0]\nA car is parked on the side of a road, and there are pedestrians nearby. [V3256@0:45.0]\nThe scene remains unchanged with the car parked and pedestrians nearby. [V3256@0:46.0]\nThe scene remains unchanged with the car parked and pedestrians nearby. [V3256@0:48.0]\nThe scene remains unchanged with the car parked and pedestrians nearby. [V3256@0:49.0]\nThe scene changes to show a pedestrian crossing a street at a crosswalk. [V3255@0:53.0]\nThe pedestrian continues crossing the street. [V3255@0:54.0]\nThe pedestrian has completed crossing the street. [V3255@0:58.0]\nThe pedestrian has completed crossing the street. [V3255@0:59.0]\nThe pedestrian has completed crossing the street. [V3255@1:00.0]"
+  },
+  {
+    "report": 20,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20230707_25_SY1_T1_Camera3_2.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 35.6,
+    "seconds_reporter": 34.12,
+    "seconds_model": 29.41,
+    "usage": {
+      "total_tokens": 3570,
+      "prompt_tokens": 2727,
+      "completion_tokens": 843,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 10,
+    "site": "WTS 20230707_25_SY1_T1",
+    "site_cameras": 3,
+    "cameras_cited": [
+      "video:3248",
+      "video:3249"
+    ],
+    "timeline_entries": 10,
+    "sentences": 12,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "A car stops at a crosswalk, and a pedestrian is seen lying on the ground. [V3249@0:39.6]",
+    "narrative": "A car approaches a crosswalk and stops, then a pedestrian is seen lying on the ground. [V3249@0:36.6, V3249@0:39.6]\nA car is parked near a crosswalk, and pedestrians are walking across the street. [V3248@0:09.0, V3248@0:10.0]\nThe car remains stationary while pedestrians continue to walk across the street. [V3248@0:17.0, V3248@0:18.0]\nThe car continues to remain stationary as pedestrians walk past it. [V3248@0:17.0, V3248@0:18.0]\nThe car remains parked, and pedestrians continue their activity. [V3248@0:17.0, V3248@0:18.0]\nThe car is seen moving forward slightly, approaching the crosswalk. [V3249@0:31.0, V3249@0:32.0]\nThe car has stopped at the crosswalk, and a pedestrian is seen lying on the ground. [V3249@0:31.0, V3249@0:32.0, V3249@0:33.0]\nThe car remains stationary, and a pedestrian is seen lying on the ground. [V3249@0:34.0, V3248@0:34.6]\nThe car is still parked, and a pedestrian is seen lying on the ground. [V3249@0:36.6]\nThe car remains parked, and a pedestrian is seen lying on the ground. [V3249@0:39.6]\nThe car is seen moving forward slightly, and a pedestrian is seen lying on the ground. [V3248@0:56.6]"
+  }
+]

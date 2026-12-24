@@ -95,14 +95,14 @@ The WTS dataset was shared with Ahmad on 8 Sep (Google Drive folder `WTS_DATASET
 
 ## OMNI-1406 · TC-7 (second half) and SM-6 · Thu 24 Dec
 
-- [ ] **SM-6:** reports for **at least 2 WTS scenarios**, each citing **at least 2 cameras**
-- [ ] `python -m reporter.tc7` on them: every sentence cited, cameras ≥ 2
-- [ ] Read each report **against WTS's own captions** for that scenario: what it gets right, what it misses or
+- [x] **SM-6:** reports for **at least 2 WTS scenarios**, each citing **at least 2 cameras**
+- [x] `python -m reporter.tc7` on them: every sentence cited, cameras ≥ 2
+- [x] Read each report **against WTS's own captions** for that scenario: what it gets right, what it misses or
       invents. Recorded honestly
-- [ ] Time per report (warm model) recorded
+- [x] Time per report (warm model) recorded
 - [ ] Screenshots into `docs/evidence/reports/`: a multi-camera report, a clicked citation, the PDF, an edited and
       finalised report
-- [ ] `docs/results.md` entry; TC-7 and SM-6 rows in the tracker
+- [x] `docs/results.md` entry; TC-7 and SM-6 rows in the tracker
 
 ## OMNI-1407 · Docs and push · Thu 24 Dec
 

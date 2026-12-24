@@ -43,6 +43,8 @@ are in `known-issues.md`; how the work went is in `context/`.
 | TC-7, first half, Algorithm 6 as written (OMNI-1306, D-74) | A report on a confirmed alert from a held-out clip is a structured dossier, every event timestamped and cited; time to generate recorded | Alert 67 (UCF-Crime `Shoplifting027`, held-out), report 6: **3 of 3 sentences cite nothing** (all flagged "not cited"); 12 evidence frames in **one** 2 s bin → one timeline line. **17.7 s** request to done (model call 4.67 s, warm), Qwen2.5-VL-7B on an A10G | **Fail** (no citation; one bin, K-49) | 2026-12-18 | OMNI-1306 |
 | TC-7, first half, with D-74's per-bin limit and cited answer (OMNI-1306) | As above | Alert 66 (CCD `000284`, held-out), report 7: **5 of 5 sentences cited**, 3 timeline lines, each timestamped; 6 frames in 3 bins. **17.4 s** request to done (model call 13.63 s, warm), A10G. Alert 67 the same way, **unstored** exploration: 8 of 8 cited, 7 bins over -1.9 to +25.3 s. Alert 67 stored with the same pipeline, report 8: **5 of 5 cited**, 4 timeline lines from 7 bins, **26.4 s** in the reporter (model call 18.0 s, warm), A10G. Content read against the frames: mostly right, one claim not visible (report 7) | **Pass** on two stored held-out alerts (reports 7 and 8) | 2026-12-18 | OMNI-1306 |
 | The report names the event (OMNI-1402, D-75; no Phase A target) | The headline names the theft on alert 67 and the crash on alert 66, from the cited frames | Neither named. #67 (report 13): "Person exits the store", **cites nothing** (flagged; TC-7 check FAIL on it). #66 (report 14): "Unclear from the evidence" (the fixed line; TC-7 check PASS). 26.5 s and 18.7 s in the reporter (model 23.0 s and 17.2 s), warm | **Not met** (preliminary, one run each) | 2026-12-23 | OMNI-1402 |
+| TC-7, second half: reports across cameras (OMNI-1406, D-75) | At least 2 incident scenarios, each spanning at least 2 overlapping cameras: a structured dossier per scenario, every event timestamped (and, D-74, every sentence cited) | Three WTS scenarios (AI City Challenge Track 2), one manual incident each, reports 21-23: **2, 3 and 2 cameras cited**, every line timestamped on the site's clock. `reporter.tc7`: reports 22 (SY1) and 23 (CY5) **PASS**; report 21 (SN19) **FAIL**, its headline uncited (1 of 9). 21.7-33.0 s in the reporter (model 18.1-25.7 s), warm | **Pass** on 2 of 3 scenarios (preliminary, one run each) | 2026-12-24 | OMNI-1406 |
+| SM-6 (OMNI-1406) | A structured report for at least 2 multi-camera scenarios, combining the evidence into a coherent timeline; each checked for the right cameras, the right order, claims grounded in the evidence | Same three reports, read against WTS's captions and the cited frames. **Cameras right 3 of 3** (every cited camera shows the scene); **order right 3 of 3** (lines in time order, switching cameras as the event moves). **Claims: 0 of 3 name the event**: no collision (SN19, SY1), no near miss (CY5). Report 22 says "a pedestrian is crossing" on frames that show him lying in the road; report 21 has the car "further down the road" where it stands still | **Partial**: structure, cameras and order met; the content misses the event in all three (preliminary) | 2026-12-24 | OMNI-1406 |
 | UCF-Crime training event times (data for SM-2, SM-4; no Phase A target) | Every event time from an annotation, none guessed | 594 of 810 training anomalies timed from UCA by a written rule (6 not in UCA, 210 no match); against the official start on 110 test anomalies: median 3.0 s, mean 11.3 s apart, 34% within 1 s | **Measured** (D-21) | 2026-10-07 | OMNI-603 |
 | Train / validation / held-out split (data for SM-2, SM-3, SM-4; no Phase A target) | Fixed once, before any window; rebuilds byte-identical | UCF-Crime 1,368 / 242 / 290 (held-out = official test); CCD 3,132 / 675 / 693, no source video on two sides; VIRAT 275 evaluation; seed 605, SHA-256 recorded | **Fixed** (D-22) | 2026-10-08 | OMNI-605 |
 | Lead-up windows (data for SM-2, SM-3, SM-4; no Phase A target) | Every timed event has its windows or a recorded reason; exported and hashed | UCF-Crime 680 positive per L (30 s, 60 s), 950 negative per L; 67% / 84% shortened; 54 events at 0 s, 216 untimed, 16 second intervals skipped. CCD 1,500 positive (3.0-4.9 s), 3,000 negative. SHA-256 recorded | **Derived** (D-24); hand check pending (OMNI-609) | 2026-10-09 | OMNI-607 |
@@ -3476,3 +3478,48 @@ store displays and interacts with staff.", uncited. Report 12 (#66, before the l
 the evidence" on #66 is the honest answer D-75 allows; #67's uncited headline is flagged as the grounding rule
 says. **Not covered:** one run each, two alerts, warm only, the cited frames not read against each line by eye:
 preliminary.
+
+## OMNI-1406 · TC-7, second half, and SM-6: reports across the cameras of three WTS scenarios · 2026-12-24
+
+**Conditions:** the stack on the laptop; the three WTS scenarios of OMNI-1404 as sites 1-3 (AI City Challenge Track
+2, overhead views, hand-set overlaps, offsets 0). One manual incident per scenario by a fixed rule, made before any
+run: seen from camera 1 (each site's clearest view), at the middle of the caption's last phase (the collision or
+near miss), described as "a car and a pedestrian" (neutral: it names neither a hit nor a near miss). Algorithm 6 with
+D-74 and D-75 (±30 s, K = 50, N = 12, 2 per bin, 6 per camera on a site). Qwen2.5-VL-7B on Modal, warm, at most
+2,048 output tokens (raised from 1,024 for K-53 before these runs). One run each.
+
+| Report | Scenario (caption's last phase) | Incident at | Cameras cited | Frames per camera | Sentences, not cited | `tc7` | Reporter / model |
+|---|---|---|---|---|---|---|---|
+| 21 | SN19: the car hits the pedestrian, 45.2-48.6 s | 0:46.9 | 2 of 4 | 6, 6, 0, 0 | 9, 1 (headline) | FAIL | 33.0 s / 19.4 s |
+| 22 | SY1: the car hits the pedestrian, who falls back, 35.1-39.3 s | 0:37.2 | 3 of 3 | 6, 5, 1 | 11, 0 | PASS | 28.6 s / 25.7 s |
+| 23 | CY5: the car brakes hard, no hit, 29.8-32.7 s | 0:31.2 | 2 of 4 | 6, 6, 0, 0 | 10, 0 | PASS | 21.7 s / 18.1 s |
+
+Output 482-713 tokens, none cut off. `tc7` output: `docs/evidence/reports/tc7-omni-1406.json`; the cited frames of
+each report: `docs/evidence/reports/frames-report-{21,22,23}.jpg`.
+
+**Read against the captions and the cited frames (SM-6's checklist):**
+
+- **SN19, report 21.** Headline "A car drives past a person standing near it." (uncited). Camera 2 (0:33-0:43) shows
+  the car coming round towards the person; camera 1 (0:46-0:50) shows it stopped against him. Right: the cameras,
+  the order, a car and a person close together. Missed: the collision. Invented: "the car is seen further down the
+  road" (0:50), where it stands still
+- **SY1, report 22.** Headline "Unclear from the evidence". Its frames show the car turning right into the
+  pedestrian (camera 2, 0:33-0:35), him lying in the road (camera 1, 0:36.6-0:38.6) and getting up and walking off
+  (0:47-0:51). Every line says "a pedestrian is crossing the road at a crosswalk, as seen from camera N": the
+  cameras and order are right; the turn, the fall and the getting up are missed, and the three lines on the fall
+  contradict their frames
+- **CY5, report 23.** Headline "Pedestrian crosses the crosswalk." (cited). The frames show the white car coming
+  across the crossing and stopping short of the pedestrian (camera 1, 0:30-0:32), then the driver out of the car
+  (camera 2, 0:42-0:45). The report follows the pedestrian across and calls the car "parked nearby": the near miss
+  and the driver are missed
+
+**Exploration before the fixed runs, not counted:** report 18 (SN19 at 0:46.5, no description) cited 2 cameras and
+missed the collision the same way. Report 20 (SY1 at 0:33, from the form, described "a car hits a pedestrian")
+cited 2 cameras, passed `tc7`, and said "a pedestrian is seen lying on the ground": the same footage, told what to
+look for, the model sees the fall. Report 19, its first try, failed with an answer that was not JSON (K-53).
+
+**Result:** TC-7's second half **passes on two scenarios** (22, 23): structured dossiers across 2 and 3 cameras,
+every line timestamped and cited. SM-6 is **partly met**: the reports have the right cameras in the right order,
+but none says what happened, and one contradicts its own frames; the citation check cannot catch that, since a
+wrong sentence citing a real frame passes it. **Not covered:** one run per scenario, three scenarios, no camera
+site, another description or incident time, one judge (Claude, reading the frames and captions): preliminary.

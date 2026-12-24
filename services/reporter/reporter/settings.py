@@ -33,7 +33,8 @@ class Settings(CommonSettings):
     vlm_gpu: str = "L4, A10G or L40S (Modal)"
     # A cold start loads about 16 GB of weights: wait long rather than fail a report that would have been written.
     vlm_timeout_s: float = 1500.0
-    vlm_max_tokens: int = 1024
+    # D-74 set 1,024; a site report's answer (a camera in every line) came near it and one was cut off (K-53).
+    vlm_max_tokens: int = 2048
 
     @property
     def database_url(self) -> str:
