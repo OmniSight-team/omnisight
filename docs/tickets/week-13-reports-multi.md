@@ -106,7 +106,7 @@ The WTS dataset was shared with Ahmad on 8 Sep (Google Drive folder `WTS_DATASET
 
 ## OMNI-1407 · Docs and push · Thu 24 Dec
 
-- [ ] `docs/requirements-tracker.md`: FR-7, TC-7, SM-6
-- [ ] `docs/architecture/slice-14-reports-multi.md`: sites, manual incidents, the spatial term, PDF
-- [ ] `docs/known-issues.md`: anything left open
+- [x] `docs/requirements-tracker.md`: FR-7, TC-7, SM-6
+- [x] `docs/architecture/slice-14-reports-multi.md`: sites, manual incidents, the spatial term, PDF
+- [x] `docs/known-issues.md`: anything left open
 - [ ] **Push the branch.** Merge into `master` with Cyrine's next branch on Sat 2 Jan

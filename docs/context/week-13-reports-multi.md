@@ -437,3 +437,35 @@ TC-7's second half passes on two scenarios (reports 22, 23: 3 and 2 cameras, eve
 SM-6 is partly met: cameras and order are right in all three, but no report names the collision or the near miss,
 and report 22's lines contradict their own frames. Given "a car hits a pedestrian" (report 20), the model did see
 the fall.
+
+## OMNI-1407 · Docs and push
+
+### Why this ticket exists
+
+The slice's state written where the next person looks first: the tracker rows, one diagram of how a report across
+cameras is made, and what is still open.
+
+### What was done
+
+- **`requirements-tracker.md`:** FR-7 now **Pass** (alert or manual incident, single camera or a site, headline,
+  citation viewer, edit, finalise, PDF); TC-7 **Pass** on both halves (second half: reports 22 and 23); SM-6
+  **Partial** (cameras and order right on three WTS scenarios, the event missed in all three)
+- **`docs/architecture/slice-14-reports-multi.md`:** the diagram (pages, query routes, Postgres tables, the
+  reporter's steps from the incident to the grounding) and what to know: sites set by hand, one clock per site,
+  the spatial term (line 6), the two limits on the top 12, line 9 after them, manual incidents, the headline,
+  editing, the citation viewer, what the grounding does not check, and the measured numbers
+- **`known-issues.md`:** K-49 (bunched evidence) moved to the fixed section, as fixed on 18 Dec; **K-54** added:
+  the reports miss what happened, and the citation check cannot see it. Still open from this slice: K-50 (cold
+  start 503), K-51 (WTS tagged surveillance), K-52 (a line under the wrong bin), K-53 (limit raised, to close
+  after more site reports), K-54
+- The diagram was not run through a Mermaid renderer (that would send it to an outside service); it uses only
+  the syntax of slice 13's, which renders
+
+### Not verified
+
+- OMNI-1406's PDF screenshot is still missing (`docs/evidence/reports/11-pdf-report-20.jpg`, for Ahmad)
+
+### Result
+
+The slice's docs are up to date; the branch is ready to push and to merge into `master` with Cyrine's next branch
+on Sat 2 Jan.
