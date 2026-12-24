@@ -76,13 +76,13 @@ unfinished. If a day runs over, the rest moves to **Sun 27 Dec**, not later.
 
 The WTS dataset was shared with Ahmad on 8 Sep (Google Drive folder `WTS_DATASET`, train/val).
 
-- [ ] Pick **3 to 5 scenarios**, each with **2 to 4 overhead views** of the same event; download only those (not
+- [x] Pick **3 to 5 scenarios**, each with **2 to 4 overhead views** of the same event; download only those (not
       the whole dataset)
-- [ ] Each scenario becomes a **site**; each view a **camera** in it; overlaps set by hand and written in D-75
-- [ ] Encode them with the same pipeline as the other uploads (`uploads_to_encode` → the Colab notebook), and check
+- [x] Each scenario becomes a **site**; each view a **camera** in it; overlaps set by hand and written in D-75
+- [x] Encode them with the same pipeline as the other uploads (`uploads_to_encode` → the Colab notebook), and check
       both vector collections have them
-- [ ] Check by eye that the views of one scenario line up in time; if not, the offset is recorded and used
-- [ ] `docs/dataset-layout.md`: which scenarios, which views, where they are
+- [x] Check by eye that the views of one scenario line up in time; if not, the offset is recorded and used
+- [x] `docs/dataset-layout.md`: which scenarios, which views, where they are
 
 ## OMNI-1405 · Reports across cameras · Thu 24 Dec
 

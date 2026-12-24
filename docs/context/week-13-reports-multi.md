@@ -252,3 +252,62 @@ changed are never confused.
 
 Reports can be edited (text only, the model's kept, each sentence checked), finalised (read-only after) and
 downloaded as a PDF made on the server; admins read and download. Branch to be pushed tonight.
+
+## OMNI-1404 · WTS: a small multi-camera set
+
+### Why this ticket exists
+
+A report across cameras (OMNI-1405) needs footage of one event filmed from several places at once, and Algorithm 6's
+spatial term needs to know which footage belongs together and how much each pair sees of the same scene. WTS has
+both: staged pedestrian-vehicle events, several fixed overhead cameras per event, and a caption per phase.
+
+### What was done
+
+- **Found the data.** `omnisight/data/wts_demo` on Drive was empty; `omnisight/data/wts.lnk` points to the shared
+  `[EXTERNAL]WTS_DATASET` folder, where everything is zipped: `videos.zip` alone is 41.8 GB. Python's `zipfile`
+  reads it in place through Google Drive for desktop (the list of its 1,523 entries in 1 s), so nothing was
+  downloaded whole
+- **Picked three scenarios** from the captions (`annotations/caption.zip`, 1.8 MB, read into the scratchpad): of 77
+  train scenarios with 3 or 4 overhead views and an overhead caption, 67 describe a collision; the three smallest
+  from three different days: `20231006_27_SN19_T1` (4 views, 145 MB), `20230707_25_SY1_T1` (3, 186 MB),
+  `20230929_31_CY5_T1` (4, 204 MB). With Ahmad's yes, the 11 overhead views were copied out of the zip into
+  `data/wts/videos/train/{scenario}/overhead_view/` and into `My Drive/omnisight/uploads_to_encode/` (535 MB)
+- **Sites** (D-75): tables `sites`, `site_members`, `site_overlaps` (migration `c9f4a1b6d3e5`), router
+  `app/sites.py` (`/sites`: admins create, replace overlaps, set an offset, delete; operators, analysts and admins
+  read). `create_site()` is shared by the API and `scripts/wts_sites.py`, which finds each view by its SHA-256
+  (D-47) and makes the three sites once the videos are in
+- **Overlaps and time, by eye:** a sheet per scenario of every view at three moments (start of the captioned event,
+  start of the collision phase, during it), in `docs/evidence/wts/`. Each view got a visibility of the event (0.8 in
+  full view, 0.5 at the edge or partly hidden, 0.2 far), the overlap of a pair is the lower of the two; written in
+  D-75's 24 Dec amendment. In CY5 the white car near the pedestrian is close in `.11_1` and `.13_4` and tiny at the
+  top of `.12_3` and `.12_4` (both WTS reference views list `.12_4`); a full-size frame at 32.3 s confirmed it is the
+  same car and person
+- `docs/dataset-layout.md`: a WTS section (where it is, the zip, the captions, the three scenarios, traps)
+
+### Verification performed
+
+- `uv run pytest services/query/tests/test_sites.py`: 12 passed (create and read by every role; only admins change;
+  seven malformed sites refused with 422; a source listed twice, an unknown one, a taken name, a source already in a
+  site; overlaps replaced, an offset set, a site deleted with its members; a camera site, no offset on a camera, the
+  database refusing a member that is both). `test_reports.py` still 22 passed
+- `ffprobe` on the 11 copies: 1920×1080, 30 fps; every view of a scenario the same frame count (2,070, 2,206, 2,151)
+- `uv run python scripts/wts_sites.py --check` on the running stack, before Colab: reaches `query`, lists the 11
+  views as not in the system yet
+- Ahmad ran `notebooks/encode_upload_gpu.ipynb` on Colab (uploaded from the laptop, GPU runtime, `UPLOAD = False`):
+  11 ready folders. `scripts/add_from_drive.py 2 ... 12`: all 11 added as videos 3248-3258, about 1 3/4 min each on
+  the laptop (Algorithm 1 scores every one of the ~2,100 frames of a 1080p 30 fps view; the slow part is the frame
+  rows through RabbitMQ), `PASS`. Frames kept: SY1 152, 104, 288; CY5 71 each; SN19 68 each, 1,100 in all
+- Qdrant counted directly, by `video_id`: `frame_vectors` 1,100 and `clip_vectors` 1,100, per video equal to its kept
+  frames
+- `uv run python scripts/wts_sites.py`: sites 1 (SN19, 4 members), 2 (SY1, 3), 3 (CY5, 4), members most visible
+  first, offsets 0, the overlaps of D-75's amendment
+
+### Not verified
+
+- The overlaps are Claude's judgement on three frames per view; Ahmad to look at `docs/evidence/wts/`
+- Found outside the ticket: the WTS points are tagged `surveillance` in Qdrant (K-51)
+
+### Result
+
+Three WTS scenarios (11 overhead views) are in the system with both vectors and are sites 1-3, with hand-set
+overlaps and no offsets. Reports across them are OMNI-1405.

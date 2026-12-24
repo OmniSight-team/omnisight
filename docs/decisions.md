@@ -2365,3 +2365,27 @@ stays unless it is named here.
   - **Where the edit shows:** the Report page, the list's headline and the PDF use the edit; "Show the model's text"
     on the page shows the model's. The grounding summary of `generation` stays the model's
   - **The PDF** uses the evidence **thumbnails** (the small images nginx serves), not the full frames
+- **Amended 24 Dec (OMNI-1404), sites as built and the WTS sites:**
+  - **Tables:** `sites` (name, kind `camera` or `video`, domain, description), `site_members` (a camera **or** a
+    video, its `position` in the site, `offset_s`; a source in at most one site, enforced by unique keys; a camera's
+    offset is always 0) and `site_overlaps` (one row per pair, lower member id first, overlap in [0, 1]). API
+    `/sites`: admins create, replace the overlaps, set a member's offset and delete; operators, analysts and admins
+    read. Members are named by position (1, 2, ...), and overlaps are given between positions
+  - **Three WTS scenarios**, each a `video` site in the `traffic` domain, one member per overhead view (made by
+    `scripts/wts_sites.py`): `20231006_27_SN19_T1` (4 views), `20230707_25_SY1_T1` (3), `20230929_31_CY5_T1` (4).
+    The smallest train scenarios whose captions describe a collision, from three recording days
+  - **How the overlaps were set:** the overlap is meant as "how much of the same scene two views see". For a WTS
+    scenario the scene that matters is the event, so each view got a **visibility** of it, judged by eye on frames
+    at the start of the captioned event and during the collision phase (`docs/evidence/wts/sheet_{scenario}.jpg`): **0.8** the event in full view, **0.5** in
+    view but at the frame's edge or partly hidden, **0.2** far in the background. The overlap of two views is the
+    **lower** of their two visibilities. No view of the three scenarios misses the event, so no pair is 0 and the
+    FOV filter (line 9) drops nothing here; OMNI-1405's tests exercise it
+    - SN19: `.12_2` 0.8, `.13_1` 0.5, `.14_1` 0.5, `.11_1` 0.2
+    - SY1: `Camera3_2` 0.8, `Camera2_1` 0.5, `Camera4_0` 0.2
+    - CY5: `.13_4` 0.8, `.11_1` 0.5, `.12_3` 0.2, `.12_4` 0.2
+
+    Members are listed most visible first, so a manual incident proposes the clearest view. Judged by Claude during
+    OMNI-1404 on three frames per view, for Ahmad to check: not a measured field-of-view overlap
+  - **Time:** every view of a scenario has the same frame count (2,070, 2,206, 2,151 at 30 fps), and the car meets
+    the pedestrian at the same second in each view on the frames above. The views are taken as starting together:
+    **every offset is 0**, as D-75 assumed

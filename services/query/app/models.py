@@ -557,3 +557,61 @@ class ReportCitation(Base):
     timestamp_s: Mapped[float] = mapped_column(Float, nullable=False)
     # Its place after the re-rank (1 = best), Algorithm 6 line 7.
     rank: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class Site(Base):
+    """A group of footage sources that watch the same place (OMNI-1404, D-75), set up by an admin. A site holds one
+    kind of member only, all cameras or all uploaded videos, so its members share one clock: the frames' wall-clock
+    time for cameras, seconds from the start plus the member's `offset_s` for videos. `domain` says what kind of
+    footage it is (a manual incident's fixed query comes from it, D-74)."""
+
+    __tablename__ = "sites"
+    __table_args__ = (
+        CheckConstraint("kind IN ('camera', 'video')", name="ck_sites_kind"),
+        UniqueConstraint("name", name="uq_sites_name"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    kind: Mapped[str] = mapped_column(String, nullable=False)
+    domain: Mapped[Domain] = mapped_column(_enum_column(Domain, "domain"), nullable=False)
+    # Where the site comes from, e.g. the WTS scenario it was built from; free text.
+    description: Mapped[str | None] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class SiteMember(Base):
+    """One camera or uploaded video of a site; a source is in at most one site (D-75). `position` orders the members
+    (the first is the one a manual incident proposes). `offset_s` puts a video on the site's clock: site time = the
+    video's own seconds + `offset_s` (0 when the views start together); always 0 for a camera."""
+
+    __tablename__ = "site_members"
+    __table_args__ = (
+        CheckConstraint("(camera_id IS NULL) <> (video_id IS NULL)", name="ck_site_members_camera_or_video"),
+        CheckConstraint("camera_id IS NULL OR offset_s = 0", name="ck_site_members_camera_no_offset"),
+        UniqueConstraint("camera_id", name="uq_site_members_camera"),
+        UniqueConstraint("video_id", name="uq_site_members_video"),
+        UniqueConstraint("site_id", "position", name="uq_site_members_site_position"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    site_id: Mapped[int] = mapped_column(ForeignKey("sites.id", ondelete="CASCADE"), nullable=False, index=True)
+    camera_id: Mapped[int | None] = mapped_column(ForeignKey("cameras.id", ondelete="CASCADE"))
+    video_id: Mapped[int | None] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    offset_s: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0")
+
+
+class SiteOverlap(Base):
+    """How much two members of a site see of the same scene, in [0, 1], set by hand (D-75): 1 the same view, 0
+    unrelated. Stored once per pair, the lower member id first; a pair with no row is 0."""
+
+    __tablename__ = "site_overlaps"
+    __table_args__ = (
+        CheckConstraint("member_a_id < member_b_id", name="ck_site_overlaps_pair_order"),
+        CheckConstraint("overlap >= 0 AND overlap <= 1", name="ck_site_overlaps_range"),
+    )
+
+    member_a_id: Mapped[int] = mapped_column(ForeignKey("site_members.id", ondelete="CASCADE"), primary_key=True)
+    member_b_id: Mapped[int] = mapped_column(ForeignKey("site_members.id", ondelete="CASCADE"), primary_key=True)
+    overlap: Mapped[float] = mapped_column(Float, nullable=False)

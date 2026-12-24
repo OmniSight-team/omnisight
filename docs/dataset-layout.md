@@ -48,6 +48,7 @@ assumed rate or length.
 | **VIRAT** | surveillance | SM-1 search evaluation only | 329 | on Drive, verified |
 | SoccerNet | sport | trains sports head; SM-5 transfer | — | slice 10 |
 | AI City | traffic | SM-6 multi-camera reports only | — | slice 13 |
+| **WTS** (AI City Challenge Track 2) | traffic | SM-6 multi-camera reports (OMNI-1404) | 11 overhead views of 3 scenarios in the mirror | shared Drive folder, **zipped**; read in place |
 
 ---
 
@@ -327,6 +328,66 @@ name, different folder.
 | With events | 5 | 2 | 31 | 55 | 26 | 72 | 19 | 16 | 14 | 23 | 12 |
 
 ---
+
+## WTS (AI City Challenge 2024, Track 2)
+
+Added in OMNI-1404 (slice 14) for multi-camera reports: staged pedestrian-vehicle events filmed by several
+fixed overhead cameras at once, with a caption for each phase of the event.
+
+### Where the videos are
+
+Not under `MyDrive/omnisight/data/`: the dataset is a folder **shared with Ahmad** (8 Sep), `[EXTERNAL]WTS_DATASET`,
+reached through the shortcut `omnisight/data/wts` (on the laptop
+`G:/.shortcut-targets-by-id/10voFORhio-oSam_SVGda-zTU8rsXtaL_/[EXTERNAL]WTS_DATASET/`). Everything in it is zipped:
+
+```
+wts_dataset_zip/
+├── videos.zip                 41.8 GB, 1,523 entries
+│   └── videos/{train,val}/{scenario}/overhead_view/*.mp4      (+ vehicle_view/, and normal_trimmed/)
+├── annotations/{caption,bbox_annotated,bbox_generated,head,3D_gaze,vqa}.zip
+├── camera_parameters/camera_parameters.zip
+├── view_used_as_main_reference_for_multiview_scenario.csv     the views the caption times are read on
+├── external/BDD_PC_5K/        another dataset's single-view clips (68 GB): not used
+└── WTS_DATASET_TERMS_OF_USE.pdf
+```
+
+A scenario is named `{date}_{n}_{code}_T{take}`, e.g. `20231006_27_SN19_T1`; its overhead views are
+`{scenario}_{camera}_{k}.mp4`, the camera an IP (`192.168.0.12`) or `CameraN`. In train, 77 scenarios with 3 or 4
+overhead views have an overhead caption.
+
+**Never unzip `videos.zip` whole.** A zip can be read in place: Python's `zipfile` reads only the directory and the
+members asked for through Google Drive for desktop (listing it took 1 s), so a scenario is copied out alone.
+
+### Where the labels are
+
+`annotations/caption.zip` → `caption/{train,val}/{scenario}/overhead_view/{scenario}_caption.json`: the scenario's
+`overhead_videos` and its `event_phase` list, one entry per phase (labels `0` to `4` in the event's order; in the
+scenarios read here `4` is the last, the collision) with `start_time`, `end_time` (seconds) and two captions, `caption_pedestrian` and
+`caption_vehicle`. One caption file per scenario covers all its overhead views; the times are on the reference views
+of `view_used_as_main_reference_for_multiview_scenario.csv`.
+
+### In the mirror and in the system (OMNI-1404)
+
+Three train scenarios, the smallest whose captions describe a collision, from three recording days; every overhead
+view, copied out of the zip into the same relative path under `data/wts/`:
+
+| Scenario | Overhead views | Size | Captioned event | Length, frames |
+|---|---|---|---|---|
+| `20231006_27_SN19_T1` | `192.168.0.11_1`, `.12_2`, `.13_1`, `.14_1` | 145 MB | 36.5–48.6 s | 69.0 s, 2,070 each |
+| `20230707_25_SY1_T1` | `Camera2_1`, `Camera3_2`, `Camera4_0` | 186 MB | 26.9–39.3 s | 73.5 s, 2,206 each |
+| `20230929_31_CY5_T1` | `192.168.0.11_1`, `.12_3`, `.12_4`, `.13_4` | 204 MB | 22.5–32.7 s | 71.7 s, 2,151 each |
+
+All 1920×1080 at 30 fps. They enter the system as uploaded videos through the Colab route (`uploads_to_encode` →
+`notebooks/encode_upload_gpu.ipynb` → `scripts/add_from_drive.py`), and `scripts/wts_sites.py` makes each scenario a
+site (D-75). The captions stay in the dataset; OMNI-1406 reads the reports against them.
+
+### Traps
+
+- **The folder is shared, not owned.** It sits outside `MyDrive/omnisight/`, so a Colab notebook mounting Ahmad's
+  Drive reaches it only through the shortcut, and someone else's Drive not at all
+- **Views of one scenario have the same length to the frame** and the event happens at the same second in each
+  (checked by eye on the three above): they start together, no offset
+- **Not every view sees the event well:** some show it in the far background (D-75's overlaps)
 
 ## Local mirror
 
