@@ -98,7 +98,7 @@ def test_frames_are_sent_at_448_on_the_long_side(tmp_path):
     small = tmp_path / "small.jpg"
     Image.new("RGB", (320, 240)).save(small)
 
-    assert Image.open(io.BytesIO(jpeg_of(str(path)))).size == (448, 252)
+    assert Image.open(io.BytesIO(jpeg_of(str(path)))).size == (448, 252)  # D-74 (OMNI-1408 step 2's 896: off)
     assert Image.open(io.BytesIO(jpeg_of(str(small)))).size == (320, 240)  # never enlarged
 
 
@@ -116,11 +116,18 @@ def test_bins_are_numbered_in_time_order_and_a_missing_image_is_left_out(tmp_pat
 class _Post:
     """Stands in for `httpx.post`: records the call and returns `answer` (a dict, an exception, or a status)."""
 
-    def __init__(self, answer, finish_reason="stop"):
+    def __init__(self, answer, finish_reason="stop", descriptions=None):
         self.answer, self.calls, self.finish_reason = answer, [], finish_reason
+        self.describe_calls, self.descriptions = [], descriptions if descriptions is not None else {"bins": []}
 
     def __call__(self, url, json, timeout, headers):
-        self.calls.append({"url": url, "json": json, "timeout": timeout, "headers": headers})
+        call = {"url": url, "json": json, "timeout": timeout, "headers": headers}
+        if json["response_format"]["json_schema"]["name"] == "descriptions":  # OMNI-1408 step 3's first call
+            self.describe_calls.append(call)
+            return httpx.Response(200, json={"choices": [{"message": {"content": json_dumps(self.descriptions)},
+                                                          "finish_reason": "stop"}], "usage": {"prompt_tokens": 7}},
+                                  request=httpx.Request("POST", url))
+        self.calls.append(call)
         if isinstance(self.answer, Exception):
             raise self.answer
         if isinstance(self.answer, int):
@@ -310,9 +317,12 @@ def test_citations_are_part_of_the_answer_and_limited_to_the_evidence(alert, tmp
 # --- OMNI-1402: the report names the event (D-75) ---
 
 
-def test_the_headline_is_asked_for_last_with_the_alert_only_a_hint(alert, tmp_path, monkeypatch):
+def test_the_confirmed_alert_is_a_fact_whose_outcome_is_picked_before_the_headline(alert, tmp_path, monkeypatch):
+    """OMNI-1408: the confirmed alert is a fact to show in the frames, the outcomes of the footage's domain are
+    listed without "nothing", the model picks one before the headline, and the choice is stored."""
     post = _Post({"opening": {"text": "A person crosses the shop.", "cite": ["C7@10:00:58"]},
                   "timeline": [{"bin": 1, "sentences": [{"text": "A person stands.", "cite": ["C7@10:00:58"]}]}],
+                  "outcome": "theft",
                   "headline": {"text": "A person takes an item from the shelf.", "cite": ["C7@10:01:00"]}})
     monkeypatch.setattr(narrative.httpx, "post", post)
 
@@ -320,12 +330,16 @@ def test_the_headline_is_asked_for_last_with_the_alert_only_a_hint(alert, tmp_pa
 
     body = post.calls[0]["json"]
     schema_ = body["response_format"]["json_schema"]["schema"]
-    assert list(schema_["properties"]) == ["opening", "timeline", "headline"]
-    assert schema_["required"] == ["opening", "timeline", "headline"]
+    assert list(schema_["properties"]) == ["opening", "timeline", "outcome", "headline"]
+    assert schema_["required"] == ["opening", "timeline", "outcome", "headline"]
+    assert schema_["properties"]["outcome"]["enum"] == ["theft", "another crime", "unclear"]
     assert schema_["properties"]["timeline"]["maxItems"] == 3  # one entry per bin at most
     assert schema_["properties"]["headline"]["properties"]["cite"]["items"]["enum"] == [e.cite_id for e in _evidence()]
     prompt = body["messages"][1]["content"][0]["text"]
-    assert "only a hint and may be wrong" in prompt and '"Unclear from the evidence"' in prompt
+    assert ", and an operator confirmed it." in prompt and "This is confirmed: treat it as a fact." in prompt
+    assert "not as a fact" not in prompt and "- nothing:" not in prompt and '"Unclear from the evidence"' in prompt
+    assert "- theft: a person takes an item and hides it" in prompt and 'If they do not show which one, choose "unclear"' in prompt
+    assert written.generation["outcome"] == "theft"
     assert written.headline == "A person takes an item from the shelf. [C7@10:01:00]"
     assert written.generation["headline"] == [{"text": written.headline, "citation_ids": ["C7@10:01:00"],
                                                "grounded": True}]
@@ -362,3 +376,29 @@ def test_the_worker_stores_the_headline(alert):
     with engine.connect() as conn:
         headline = conn.execute(text("SELECT headline FROM reports WHERE id = :r"), {"r": alert["report"]}).scalar_one()
     assert headline == "Fake model: no event named. [C7@10:00:58]"
+
+
+def test_each_bin_is_described_by_itself_first_then_the_dossier_is_written_from_it(alert, tmp_path, monkeypatch):
+    """OMNI-1408 step 3: a first call describes each bin with no hint of the event; the second gets those
+    descriptions with the question and the frames."""
+    post = _Post({"opening": {"text": "A person crosses the shop.", "cite": ["C7@10:00:58"]},
+                  "timeline": [{"bin": 1, "sentences": [{"text": "A person stands.", "cite": ["C7@10:00:58"]}]}],
+                  "outcome": "nothing", "headline": {"text": "Unclear from the evidence", "cite": []}},
+                 descriptions={"bins": [{"bin": 1, "sentences": [{"text": "A man reaches into a bag.",
+                                                                   "cite": ["C7@10:00:59"]}]}]})
+    monkeypatch.setattr(narrative.httpx, "post", post)
+
+    stage = NarrativeStage(_backend(), BIN_S, two_calls=True)  # step 3, off by default since it did worse
+    written = stage.write(engine, Job(alert["report"], alert["alert"]), _evidence(tmp_path))
+
+    [first], [second] = post.describe_calls, post.calls
+    first_text = first["json"]["messages"][1]["content"][0]["text"]
+    assert "Look at each bin by itself" in first_text
+    assert "crime" not in first_text and "question" not in first_text  # no hint of what happened
+    assert first["json"]["response_format"]["json_schema"]["schema"]["properties"]["bins"]["maxItems"] == 3
+    second_text = second["json"]["messages"][1]["content"][0]["text"]
+    assert "- Bin 1: A man reaches into a bag. [C7@10:00:59]" in second_text
+    assert "This is confirmed: treat it as a fact." in second_text
+    g = written.generation
+    assert g["calls"] == 2 and g["descriptions"] == [{"bin": 1, "text": "A man reaches into a bag. [C7@10:00:59]"}]
+    assert g["describe_usage"] == {"prompt_tokens": 7} and g["describe_seconds"] <= g["model_seconds"]

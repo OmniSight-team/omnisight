@@ -95,9 +95,10 @@ def _dense(incident_video: int = 1) -> list[Hit]:
 def test_on_a_site_at_most_half_of_n_come_from_one_camera():
     incident = _incident()
     # Without the cap (Algorithm 6 plus D-74), camera 1 takes both places of every bin.
-    uncapped = rerank({FRAME_QUERY: _dense()}, incident, per_camera=None)
+    # N = 12 and two per bin everywhere, as when the limit was set (OMNI-1405).
+    uncapped = rerank({FRAME_QUERY: _dense()}, incident, per_camera=None, top_n=12, per_bin_near=None)
     assert {s.hit.video_id for s in uncapped} == {1}
-    kept = rerank({FRAME_QUERY: _dense()}, incident)
+    kept = rerank({FRAME_QUERY: _dense()}, incident, top_n=12, per_camera=6, per_bin_near=None)
     assert len(kept) == 12
     assert sorted(s.hit.video_id for s in kept).count(1) == 6
     assert sorted(s.hit.video_id for s in kept).count(2) == 6
@@ -108,7 +109,7 @@ def test_on_a_site_at_most_half_of_n_come_from_one_camera():
 def test_off_a_site_one_camera_keeps_all_n():
     incident = _incident(site=None, alert_id=5, event_type="Event coming: crash", description=None)
     kept = rerank({FRAME_QUERY: [h for h in _dense() if h.video_id == 1]}, incident)
-    assert len(kept) == 12
+    assert len(kept) == 12  # N
     assert {s.hit.video_id for s in kept} == {1}
 
 
@@ -244,3 +245,25 @@ def test_a_manual_incident_with_no_frame_near_its_time_fails_clearly(site_stored
                      {"r": site_stored["report"]})
     with pytest.raises(EvidenceError, match="no stored frame of omni1405_1.mp4 within 30 s"):
         _gather(site_stored, Job(report_id=site_stored["report"], alert_id=None))
+
+
+def test_a_traffic_site_states_the_operators_incident_as_a_fact_and_asks_collision_or_near_miss():
+    """OMNI-1408: the operator's report is a fact; a traffic site lists collision and near miss, not "nothing"."""
+    incident = _incident(description="a car nearly hits a pedestrian")
+    evidence = binned_evidence(rerank({FRAME_QUERY: [_hit(1, 1, 12.5, 0.9), _hit(2, 2, 10.5, 0.8)]}, incident), incident, TZ)
+    prompt = Prompt(incident, "a car nearly hits a pedestrian", [Bin(1, [Frame(e, b'') for e in evidence])], 2.0)
+    text = prompt.messages()[1]["content"][0]["text"]
+    assert text.startswith("An operator reported an incident seen from camera 1: a car nearly hits a pedestrian. "
+                           "This is confirmed: treat it as a fact.")
+    assert "- collision: " in text and "- near miss: " in text and "- nothing: " not in text
+    assert list(prompt.outcomes()) == ["collision", "near miss"]
+
+
+def test_step_1s_question_is_kept_and_offers_nothing():
+    """OMNI-1408 step 1, kept off: the incident as a question to check, with "nothing" among the outcomes."""
+    incident = _incident(description="a car and a pedestrian")
+    evidence = binned_evidence(rerank({FRAME_QUERY: [_hit(1, 1, 12.5, 0.9)]}, incident), incident, TZ)
+    prompt = Prompt(incident, "a car and a pedestrian", [Bin(1, [Frame(e, b'') for e in evidence])], 2.0, confirmed=False)
+    text = prompt.messages()[1]["content"][0]["text"]
+    assert text.startswith("An operator reported an incident seen from camera 1: a car and a pedestrian. Treat this")
+    assert list(prompt.outcomes()) == ["collision", "near miss", "nothing"]

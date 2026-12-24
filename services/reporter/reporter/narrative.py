@@ -56,53 +56,112 @@ from reporter.worker import Evidence, Job, Written
 log = logging.getLogger(__name__)
 
 # D-74's choices, written before the code (OMNI-1300).
+# D-74: 448. OMNI-1408 step 2 tried 896 and did worse; back to 448 (D-75, amended 25 Dec).
 LONG_SIDE = 448
 INSTRUCTION = "Cite every claim by [cite_id]; introduce no facts not in evidence."
 SYSTEM = (
     "You write incident reports for security operators from frames of surveillance video. "
     + INSTRUCTION
 )
-TEMPLATE = """An automatic detector raised an alert for: {event} ({q_text}). This is only a hint and may be \
-wrong: name an event only if the frames show it.
+# OMNI-1408 step 1 (D-75, amended 25 Dec): the incident is a question to check against listed outcomes, not a fact;
+# the model picks one ("outcome") and the headline says it. Each outcome is defined by what a frame can show.
+OUTCOMES = {
+    "traffic": {
+        "collision": "a vehicle touches or hits a person, another vehicle or an object; a person hit may fall or "
+                     "lie on the road",
+        "near miss": "a vehicle and a person, or two vehicles, come very close and one brakes, stops or swerves, "
+                     "without touching",
+        "nothing": "traffic and people move normally: no collision and no near miss",
+    },
+    "surveillance": {
+        "theft": "a person takes an item and hides it in clothing or a bag, or leaves with it without paying",
+        "another crime": "a fight, an assault, a robbery, a break-in, or damage to property",
+        "nothing": "people behave normally: none of the above",
+    },
+}
+UNCLEAR_OUTCOME = "unclear"
+
+
+def outcomes_of(domain: str | None) -> dict[str, str]:
+    """The outcomes to check for footage of `domain`; footage of no listed domain checks all of them."""
+    if domain in OUTCOMES:
+        return OUTCOMES[domain]
+    merged: dict[str, str] = {}
+    for listed in OUTCOMES.values():
+        merged |= {k: v for k, v in listed.items() if k != "nothing"}
+    return merged | {"nothing": "none of the above happens"}
+
+
+# OMNI-1408 step 3 (D-74's allowed deviation, D-75 amended 25 Dec): a first call describes each bin by itself, with
+# no hint of what happened; the second writes the dossier from those descriptions and the frames.
+# Tried and did worse than one call (1 of 5 against 3 of 5); off since (D-75, amended 25 Dec).
+TWO_CALLS = False
+DESCRIBE = """Below are frames of {what}, in time order, grouped in {bin_s:g}-second bins. Each frame is preceded \
+by its citation id{camera} and its time.
+
+Look at each bin by itself and describe what is visible in its frames, in one or two short sentences: people, \
+vehicles, objects, where they are, how they move, and whether they touch, fall, lie on the ground or get up. \
+Compare the frames inside the bin: say what changes between them. Do not guess what happens outside the bin.
+
+Answer as JSON: {{"bins": [{{"bin": <bin number>, "sentences": [{{"text": "...", "cite": [<citation ids>]}}]}}]}}, \
+one entry per bin, in bin order. Cite every sentence with the ids of the frames it describes, for example \
+["{example}"]."""
+
+DESCRIPTIONS = """Each bin was first described by itself, without knowing the question (check these against the \
+frames; they can be wrong):
+{lines}"""
+
+# OMNI-1408 (D-75, amended 26 Dec): a report starts only from an alert an operator confirmed, or from an incident an
+# operator reported, so the event is a fact. The model is told so, and its job is to show it in the frames and say
+# which outcome it is; "nothing" is not offered. Step 1's question (QUESTION) is kept for the record, off.
+EVENT_CONFIRMED = True
+CONFIRMED = """{hint} This is confirmed: treat it as a fact. Your job is to show it in the frames.
+
+Which of these is it? Check each against the frames:
+{outcomes}
+Choose the one the frames show. If they do not show which one, choose "{unclear_outcome}"."""
+
+QUESTION = """{hint} Treat this as a question to check against the frames, not as a fact.
+
+The question: what happened? Check each possible outcome against the frames:
+{outcomes}
+Choose the one outcome the frames show. If they do not show which one, choose "{unclear_outcome}"."""
+
+DOSSIER = """Write a structured incident dossier as JSON:
+- "opening": {{"text": "<one sentence saying what the frames show overall>", "cite": [<citation ids>]}}
+- "timeline": one entry per bin, in bin order, {{"bin": <bin number>, "sentences": [{{"text": "...", \
+"cite": [<citation ids>]}}]}}, with one or two sentences describing what is visible in that bin's frames{per_camera}.
+- "outcome": the outcome you chose, one of {choices}.
+- "headline": {{"text": "<one short line saying what happened, as the outcome you chose>", "cite": [<citation \
+ids of the frames that show it>]}}. If the outcome is "{unclear_outcome}", the text is exactly "{unclear}" and \
+"cite" is empty.
+
+Cite every sentence: in its "cite", list the citation ids of the frames it describes, for example \
+["{example}"]. Describe only what is visible: people, vehicles, objects, where they are, how they move, and \
+whether they touch, fall, lie on the ground or get up. Do not guess who anyone is, what they intend, or anything \
+the frames do not show."""
+
+FRAMES = """
 
 Below are the evidence frames from the alert's footage, in time order, grouped in {bin_s:g}-second bins. Each \
 frame is preceded by its citation id and its time relative to the alert (t = the alert's frame).
 
-Write a structured incident dossier as JSON:
-- "opening": {{"text": "<one sentence saying what the frames show overall>", "cite": [<citation ids>]}}
-- "timeline": one entry per bin, in bin order, {{"bin": <bin number>, "sentences": [{{"text": "...", \
-"cite": [<citation ids>]}}]}}, with one or two sentences describing what is visible in that bin's frames.
-- "headline": {{"text": "<one short line naming what happened>", "cite": [<citation ids of the frames that \
-show it>]}}, written last, only from what the frames show. If the frames do not show what happened, the text is \
-exactly "{unclear}" and "cite" is empty.
-
-Cite every sentence: in its "cite", list the citation ids of the frames it describes, for example \
-["{example}"]. Describe only what is visible: people, vehicles, objects, where they are and how they move. \
-Do not guess who anyone is, what they intend, or anything the frames do not show."""
+"""
+TEMPLATE = QUESTION + FRAMES + DOSSIER
 
 # A site report (OMNI-1405, D-75): the same dossier, over several cameras that watch one place.
-SITE_TEMPLATE = """{hint} This is only a hint and may be wrong: name an event only if the frames show it.
+SITE_FRAMES = """
 
 Below are the evidence frames from {count} cameras of one site, "{site}", that watch the same place from \
 different positions: {cameras}. Their clocks are aligned. The frames are in time order, grouped in \
 {bin_s:g}-second bins. Each frame is preceded by its citation id, its camera and its time relative to the \
 incident (t = the incident's moment, seen from {own}).
 
-Write a structured incident dossier as JSON:
-- "opening": {{"text": "<one sentence saying what the frames show overall>", "cite": [<citation ids>]}}
-- "timeline": one entry per bin, in bin order, {{"bin": <bin number>, "sentences": [{{"text": "...", \
-"cite": [<citation ids>]}}]}}, with one or two sentences describing what is visible in that bin's frames, each \
-saying which camera shows it (for example "Camera 2 shows ...").
-- "headline": {{"text": "<one short line naming what happened>", "cite": [<citation ids of the frames that \
-show it>]}}, written last, only from what the frames show. If the frames do not show what happened, the text is \
-exactly "{unclear}" and "cite" is empty.
-
-Cite every sentence: in its "cite", list the citation ids of the frames it describes, for example \
-["{example}"]. Describe only what is visible: people, vehicles, objects, where they are and how they move. \
-Do not guess who anyone is, what they intend, or anything the frames do not show."""
+"""
+SITE_TEMPLATE = QUESTION + SITE_FRAMES + DOSSIER
 
 
-def schema(ids: list[str], bins: int) -> dict:
+def schema(ids: list[str], bins: int, outcomes: list[str] | None = None) -> dict:
     """The dossier's JSON schema (D-74, amended 18 Dec): each sentence with its `cite` list, whose items can only
     be this report's citation ids. The list may be empty: a sentence the model leaves uncited stays possible, and
     the grounding check flags it. The timeline has at most one entry per bin (D-75, amended 23 Dec): with the
@@ -125,10 +184,12 @@ def schema(ids: list[str], bins: int) -> dict:
                     "required": ["bin", "sentences"],
                 },
             },
+            # OMNI-1408: the answer to the question, one of the listed outcomes or "unclear".
+            "outcome": {"type": "string", "enum": [*(outcomes or []), UNCLEAR_OUTCOME]},
             # After the timeline (D-75, amended 23 Dec): the model names the event from what it has just described.
             "headline": sentence,
         },
-        "required": ["opening", "timeline", "headline"],
+        "required": ["opening", "timeline", "outcome", "headline"],
     }
 
 
@@ -167,19 +228,18 @@ class Prompt:
     q_text: str
     bins: list[Bin]
     bin_s: float
+    descriptions: list[dict] | None = None  # OMNI-1408 step 3: the first call's, one {"bin", "text"} per bin
+    confirmed: bool = EVENT_CONFIRMED  # the event as a fact (True) or as step 1's question (False)
 
-    def messages(self) -> list[dict]:
-        example = self.bins[0].ids[0]
+    schema_name = "dossier"
+
+    def schema(self) -> dict:
+        return schema([i for b in self.bins for i in b.ids], len(self.bins), list(self.outcomes()))
+
+    def frames(self) -> list[dict]:
+        """The bins and their frames, each frame after its id, camera (on a site) and time."""
         site = self.incident.site
-        if site is None:
-            text = TEMPLATE.format(event=self.incident.event_type, q_text=self.q_text, bin_s=self.bin_s,
-                                   example=example, unclear=UNCLEAR)
-        else:
-            text = SITE_TEMPLATE.format(
-                hint=self.hint(), count=len(site.members), site=site.name, bin_s=self.bin_s, example=example,
-                unclear=UNCLEAR, own=self.camera(self.incident.footage),
-                cameras=", ".join(f"{m.label} ({m.name})" for m in site.members))
-        content: list[dict] = [{"type": "text", "text": text}]
+        content: list[dict] = []
         for b in self.bins:
             start, end = (rel(when(f.evidence), self.incident) for f in (b.frames[0], b.frames[-1]))
             content.append({"type": "text", "text": f"Bin {b.number} ({start} to {end}):"})
@@ -188,20 +248,89 @@ class Prompt:
                 content.append({"type": "text", "text": f"[{f.evidence.cite_id}] {where}{rel(when(f.evidence), self.incident)}"})
                 content.append({"type": "image_url", "image_url": {
                     "url": "data:image/jpeg;base64," + base64.b64encode(f.jpeg or b"").decode()}})
+        return content
+
+    def messages(self) -> list[dict]:
+        example = self.bins[0].ids[0]
+        site = self.incident.site
+        common = {
+            "hint": self.hint(), "bin_s": self.bin_s, "example": example, "unclear": UNCLEAR,
+            "unclear_outcome": UNCLEAR_OUTCOME,
+            "outcomes": "\n".join(f"- {name}: {meaning}" for name, meaning in self.outcomes().items()),
+            "choices": ", ".join(f'"{o}"' for o in [*self.outcomes(), UNCLEAR_OUTCOME]),
+        }
+        head = CONFIRMED if self.confirmed else QUESTION
+        if site is None:
+            text = (head + FRAMES + DOSSIER).format(**common, per_camera="")
+        else:
+            text = (head + SITE_FRAMES + DOSSIER).format(
+                **common, per_camera=', each saying which camera shows it (for example "Camera 2 shows ...")',
+                count=len(site.members), site=site.name, own=self.camera(self.incident.footage),
+                cameras=", ".join(f"{m.label} ({m.name})" for m in site.members))
+        if self.descriptions:
+            text += "\n\n" + DESCRIPTIONS.format(lines="\n".join(f"- Bin {d['bin']}: {d['text']}" for d in self.descriptions))
+        content: list[dict] = [{"type": "text", "text": text}, *self.frames()]
         return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}]
 
     def camera(self, footage: str) -> str:
         member = self.incident.site.member(footage) if self.incident.site else None
         return member.label if member else footage
 
+    def outcomes(self) -> dict[str, str]:
+        listed = outcomes_of(self.incident.domain)
+        return {k: v for k, v in listed.items() if k != "nothing"} if self.confirmed else listed
+
     def hint(self) -> str:
-        """What the incident is said to be, for a site report: the alert's type, or the operator's description."""
+        """What the incident is said to be: the alert's type, or the operator's description."""
+        # A report is made only on a confirmed alert (the API refuses any other), so saying so is always true.
+        confirmed = ", and an operator confirmed it" if self.confirmed else ""
+        if self.incident.site is None:
+            return f"An automatic detector raised an alert for: {self.incident.event_type} ({self.q_text}){confirmed}."
         own = self.camera(self.incident.footage)
         if self.incident.alert_id is not None:
-            return f"An automatic detector raised an alert on {own} for: {self.incident.event_type} ({self.q_text})."
+            return (f"An automatic detector raised an alert on {own} for: {self.incident.event_type} "
+                    f"({self.q_text}){confirmed}.")
         if self.incident.description:
             return f"An operator reported an incident seen from {own}: {self.incident.description}."
         return f"An operator reported an incident seen from {own}, without describing it."
+
+
+class DescribePrompt(Prompt):
+    """OMNI-1408 step 3, the first call: each bin described by itself, with no hint of what happened."""
+
+    schema_name = "descriptions"
+
+    def schema(self) -> dict:
+        sentence = {
+            "type": "object",
+            "properties": {"text": {"type": "string"},
+                           "cite": {"type": "array", "items": {"type": "string", "enum": [i for b in self.bins for i in b.ids]}}},
+            "required": ["text", "cite"],
+        }
+        return {"type": "object", "properties": {"bins": {"type": "array", "maxItems": len(self.bins), "items": {
+            "type": "object", "properties": {"bin": {"type": "integer"}, "sentences": {"type": "array", "items": sentence}},
+            "required": ["bin", "sentences"]}}}, "required": ["bins"]}
+
+    def messages(self) -> list[dict]:
+        site = self.incident.site
+        what = "one camera's footage" if site is None else f"{len(site.members)} cameras of one site that watch the same place"
+        text = DESCRIBE.format(what=what, bin_s=self.bin_s, example=self.bins[0].ids[0],
+                               camera="" if site is None else ", its camera")
+        return [{"role": "system", "content": SYSTEM},
+                {"role": "user", "content": [{"type": "text", "text": text}, *self.frames()]}]
+
+
+def descriptions_of(content: str) -> list[dict]:
+    """The first call's answer as [{"bin", "text"}], each text with its citations; bins it skipped are left out."""
+    start, end = content.find("{"), content.rfind("}")
+    try:
+        answer = json.loads(content[start:end + 1]) if start != -1 else None
+    except json.JSONDecodeError:
+        answer = None
+    if not isinstance(answer, dict) or not isinstance(answer.get("bins"), list):
+        raise ModelError("the vision-language model's bin descriptions are not the JSON asked for")
+    return [{"bin": e["bin"], "text": rendered(e)} for e in answer["bins"]
+            if isinstance(e, dict) and isinstance(e.get("bin"), int) and rendered(e)]
 
 
 def rel(timestamp_s: float, incident: Incident) -> str:
@@ -280,7 +409,7 @@ class OpenAIBackend:
         body = {
             "model": self.model, "messages": prompt.messages(), "max_tokens": self.max_tokens, "temperature": 0,
             "response_format": {"type": "json_schema", "json_schema": {
-                "name": "dossier", "schema": schema([i for b in prompt.bins for i in b.ids], len(prompt.bins))}},
+                "name": prompt.schema_name, "schema": prompt.schema()}},
         }
         try:
             response = httpx.post(self.url.rstrip("/") + "/chat/completions", json=body, timeout=self.timeout_s,
@@ -305,6 +434,9 @@ class FakeBackend:
     gpu: str | None = None
 
     def complete(self, prompt: Prompt) -> Answer:
+        if isinstance(prompt, DescribePrompt):
+            return Answer(json.dumps({"bins": [{"bin": b.number, "sentences": [{
+                "text": "Fake model: not described.", "cite": b.ids}]} for b in prompt.bins]}))
         first = prompt.bins[0].ids[0]
         timeline = [{"bin": b.number, "sentences": [{
             "text": f"Fake model: {len(b.frames)} frame(s) of this bin, not described.", "cite": b.ids}]}
@@ -313,6 +445,7 @@ class FakeBackend:
             "opening": {"text": "Not written by a vision-language model: the fake backend describes no frame.",
                         "cite": [first]},
             "timeline": timeline,
+            "outcome": UNCLEAR_OUTCOME,
             "headline": {"text": "Fake model: no event named.", "cite": [first]},
         }))
 
@@ -385,14 +518,23 @@ class NarrativeStage:
     backend: Backend
     bin_s: float
     long_side: int = LONG_SIDE
+    two_calls: bool = TWO_CALLS
 
     def write(self, engine: Engine, job: Job, evidence: list[Evidence]) -> Written:
         incident = incident_of(engine, job)
         bins, missing = bins_of(evidence, read_images=self.backend.name != "fake", long_side=self.long_side)
         if not bins:
             raise ModelError("none of the evidence frames' images is stored any more")
-        prompt = Prompt(incident, incident_query(incident), bins, self.bin_s)
         started = time.perf_counter()
+        descriptions, first_usage, describe_seconds = None, {}, None
+        if self.two_calls:
+            first = self.backend.complete(DescribePrompt(incident, incident_query(incident), bins, self.bin_s))
+            if first.finish_reason == "length":
+                raise ModelError("the vision-language model's bin descriptions were cut off at its token limit "
+                                 "(VLM_MAX_TOKENS)")
+            descriptions, first_usage = descriptions_of(first.content), first.usage
+            describe_seconds = round(time.perf_counter() - started, 2)
+        prompt = Prompt(incident, incident_query(incident), bins, self.bin_s, descriptions)
         answer = self.backend.complete(prompt)
         seconds = round(time.perf_counter() - started, 2)
         known = {e.cite_id for e in evidence}
@@ -419,6 +561,9 @@ class NarrativeStage:
                 "backend": self.backend.name, "model": self.backend.model, "revision": self.backend.revision,
                 "gpu": self.backend.gpu, "model_seconds": seconds, "usage": answer.usage,
                 "finish_reason": answer.finish_reason,
+                "outcome": parsed.get("outcome"), "outcomes": list(prompt.outcomes()),
+                "calls": 2 if self.two_calls else 1, "descriptions": descriptions, "describe_seconds": describe_seconds,
+                "describe_usage": first_usage,
                 "prompt": {"instruction": INSTRUCTION, "long_side": self.long_side, "bins": len(bins),
                            "frames": sum(len(b.frames) for b in bins),
                            "images": sum(f.jpeg is not None for b in bins for f in b.frames), "frames_missing": missing},

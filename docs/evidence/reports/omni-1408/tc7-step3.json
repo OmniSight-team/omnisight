@@ -1,0 +1,187 @@
+[
+  {
+    "report": 34,
+    "alert": 67,
+    "event": "Event coming: crime",
+    "footage": "Shoplifting027_x264.mp4",
+    "pass": false,
+    "problems": [
+      "1 of 9 sentences not cited"
+    ],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 33.0,
+    "seconds_reporter": 31.17,
+    "seconds_model": 29.74,
+    "usage": {
+      "total_tokens": 2793,
+      "prompt_tokens": 2302,
+      "completion_tokens": 491,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 7,
+    "site": null,
+    "site_cameras": null,
+    "cameras_cited": [
+      "video:3247"
+    ],
+    "timeline_entries": 7,
+    "sentences": 9,
+    "flagged": [
+      "Man interacts with jewelry display but does not take any items."
+    ],
+    "bins_undescribed": [],
+    "headline": "Man interacts with jewelry display but does not take any items.",
+    "narrative": "A man interacts with a jewelry display, stopping and looking at items before leaving. [V3247@0:13.6, V3247@0:20.2, V3247@0:33.6, V3247@0:39.4]\nA man wearing a black shirt and white shorts walks past a jewelry display. [V3247@0:13.6]\nThe man continues walking past the jewelry display. [V3247@0:15.6]\nThe man stops near the jewelry display. [V3247@0:20.2]\nThe man walks away from the jewelry display. [V3247@0:33.6]\nThe man turns around and walks back towards the jewelry display. [V3247@0:35.9]\nThe man stops near the jewelry display again. [V3247@0:39.4]\nThe man turns around and walks away from the jewelry display. [V3247@0:40.9]"
+  },
+  {
+    "report": 35,
+    "alert": 66,
+    "event": "Event coming: crash",
+    "footage": "000284.mp4",
+    "pass": false,
+    "problems": [
+      "1 of 8 sentences not cited"
+    ],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 38.2,
+    "seconds_reporter": 37.49,
+    "seconds_model": 35.65,
+    "usage": {
+      "total_tokens": 2478,
+      "prompt_tokens": 1868,
+      "completion_tokens": 610,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 6,
+    "bins": 3,
+    "site": null,
+    "site_cameras": null,
+    "cameras_cited": [
+      "video:3246"
+    ],
+    "timeline_entries": 3,
+    "sentences": 8,
+    "flagged": [
+      "No collision or near miss occurred."
+    ],
+    "bins_undescribed": [],
+    "headline": "No collision or near miss occurred.",
+    "narrative": "The frames show a sequence of vehicles moving along a road, with no immediate signs of a collision or near miss. [V3246@0:01.0, V3246@0:01.5, V3246@0:02.0, V3246@0:02.4, V3246@0:04.8, V3246@0:04.9]\nA white car is parked on the right side of the road and remains stationary. [V3246@0:01.0, V3246@0:01.5, V3246@0:02.0, V3246@0:02.4] No movement or interaction is observed between the white car and other vehicles. [V3246@0:01.0, V3246@0:01.5, V3246@0:02.0, V3246@0:02.4]\nA motorcycle is seen riding down the road, maintaining a steady speed and direction. [V3246@0:02.0, V3246@0:02.4, V3246@0:04.8, V3246@0:04.9] The motorcycle does not interact with the white car or other vehicles. [V3246@0:02.0, V3246@0:02.4, V3246@0:04.8, V3246@0:04.9]\nA red car appears in the distance, moving towards the camera at a steady pace. [V3246@0:04.8, V3246@0:04.9] The red car does not interact with the white car or the motorcycle. [V3246@0:04.8, V3246@0:04.9]"
+  },
+  {
+    "report": 36,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20231006_27_SN19_T1_192.168.0.12_2.mp4",
+    "pass": false,
+    "problems": [
+      "1 of 9 sentences not cited"
+    ],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 34.2,
+    "seconds_reporter": 32.94,
+    "seconds_model": 30.45,
+    "usage": {
+      "total_tokens": 3587,
+      "prompt_tokens": 3086,
+      "completion_tokens": 501,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 7,
+    "site": "WTS 20231006_27_SN19_T1",
+    "site_cameras": 4,
+    "cameras_cited": [
+      "video:3256",
+      "video:3257"
+    ],
+    "timeline_entries": 7,
+    "sentences": 9,
+    "flagged": [
+      "Nothing happened"
+    ],
+    "bins_undescribed": [],
+    "headline": "Nothing happened",
+    "narrative": "A person is standing near a car, and there is no indication of a collision or near miss. [V3257@0:33.0, V3257@0:39.0, V3257@0:42.0, V3257@0:44.0, V3256@0:46.0, V3256@0:47.0, V3256@0:48.0, V3256@0:49.0, V3256@0:50.0, V3256@0:51.0]\nA person is standing near a car. [V3257@0:33.0]\nThe scene remains unchanged. [V3257@0:39.0]\nThe person near the car is still present. [V3257@0:42.0]\nThe person near the car is still present. [V3257@0:44.0]\nThe person near the car is still present. [V3256@0:46.0]\nThe person near the car is still present. [V3256@0:47.0]\nThe person near the car is still present. [V3256@0:50.0]"
+  },
+  {
+    "report": 37,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20230707_25_SY1_T1_Camera3_2.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 35.2,
+    "seconds_reporter": 33.63,
+    "seconds_model": 31.14,
+    "usage": {
+      "total_tokens": 3646,
+      "prompt_tokens": 2916,
+      "completion_tokens": 730,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 9,
+    "site": "WTS 20230707_25_SY1_T1",
+    "site_cameras": 3,
+    "cameras_cited": [
+      "video:3248",
+      "video:3249",
+      "video:3250"
+    ],
+    "timeline_entries": 9,
+    "sentences": 12,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "Pedestrian hit by a car and fell on the ground. [V3249@0:36.6, V3249@0:37.6]",
+    "narrative": "A pedestrian and a car were involved in an incident at a crosswalk. [V3248@0:10.0, V3249@0:36.6]\nA person walks across a crosswalk. [V3248@0:10.0] A car drives past the crosswalk. [V3248@0:10.0]\nThe pedestrian continues walking towards the other side of the crosswalk. [V3250@0:31.5]\nThe pedestrian reaches the other side of the crosswalk and stands still. [V3248@0:33.4, V3248@0:33.6]\nThe pedestrian begins to walk away from the crosswalk. [V3248@0:35.2, V3248@0:35.3]\nThe pedestrian is lying on the ground near the crosswalk, seemingly injured. [V3249@0:36.6, V3249@0:37.6]\nThe pedestrian remains lying on the ground near the crosswalk. [V3249@0:38.6]\nThe pedestrian starts to get up from the ground. [V3249@0:47.6]\nThe pedestrian continues to get up from the ground. [V3249@0:49.6]\nThe pedestrian is now standing and walking away from the crosswalk. [V3249@0:51.6]"
+  },
+  {
+    "report": 38,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20230929_31_CY5_T1_192.168.0.13_4.mp4",
+    "pass": false,
+    "problems": [
+      "1 of 11 sentences not cited"
+    ],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 32.3,
+    "seconds_reporter": 31.15,
+    "seconds_model": 27.73,
+    "usage": {
+      "total_tokens": 3606,
+      "prompt_tokens": 2972,
+      "completion_tokens": 634,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 8,
+    "site": "WTS 20230929_31_CY5_T1",
+    "site_cameras": 4,
+    "cameras_cited": [
+      "video:3251",
+      "video:3254"
+    ],
+    "timeline_entries": 8,
+    "sentences": 11,
+    "flagged": [
+      "Pedestrian crosses the crosswalk without any interaction with the car."
+    ],
+    "bins_undescribed": [],
+    "headline": "Pedestrian crosses the crosswalk without any interaction with the car.",
+    "narrative": "A pedestrian crosses a crosswalk while a car is parked nearby. [V3251@0:27.0]\nA person walks across a crosswalk. [V3251@0:27.0] A car is parked on the left side of the road. [V3251@0:27.0]\nThe pedestrian continues crossing the crosswalk. [V3254@0:30.0, V3254@0:31.0]\nThe pedestrian is still crossing the crosswalk. [V3254@0:32.0]\nThe pedestrian has almost reached the other side of the crosswalk. [V3251@0:37.0]\nThe pedestrian has crossed the crosswalk and is walking away. [V3254@0:40.0, V3254@0:41.0]\nThe pedestrian is walking away from the crosswalk. [V3251@0:42.0, V3251@0:43.0]\nThe pedestrian continues walking away from the crosswalk. [V3251@0:44.0, V3251@0:45.0]\nThe pedestrian is further away from the crosswalk. [V3254@0:47.0]"
+  }
+]

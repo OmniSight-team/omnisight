@@ -3523,3 +3523,60 @@ every line timestamped and cited. SM-6 is **partly met**: the reports have the r
 but none says what happened, and one contradicts its own frames; the citation check cannot catch that, since a
 wrong sentence citing a real frame passes it. **Not covered:** one run per scenario, three scenarios, no camera
 site, another description or incident time, one judge (Claude, reading the frames and captions): preliminary.
+
+## OMNI-1408 · Reports say what happened: the test set, step by step · 2026-12-25
+
+**Conditions:** the plan and pass rule in D-75 (amended 25 Dec), written before any change. Five cases: alert #67
+(UCF-Crime `Shoplifting027`, theft), alert #66 (CCD `000284`, crash), and the WTS incidents of OMNI-1406 (camera 1,
+the middle of the caption's last phase, "a car and a pedestrian"): SN19 (hit), SY1 (hit, falls, gets up), CY5
+(near miss, **no hit**). **Pass:** at least 4 of 5 headlines right, no sentence contradicting its own frames,
+`reporter.tc7` passing, CY5 not saying anyone was hit. Contradictions judged by hand on a sheet of each report's
+cited frames (`docs/evidence/reports/omni-1408/`), one judge (Claude). Qwen2.5-VL-7B on Modal, warm, one run per
+case per step unless said.
+
+| Step | #67 theft | #66 crash | SN19 hit | SY1 hit | CY5 near miss | Headlines right | Contradictions | `tc7` | Reporter time |
+|---|---|---|---|---|---|---|---|---|---|
+| Before (reports 13, 14, 21, 22, 23) | "Person exits the store" ✗ | "Unclear from the evidence" ✗ | "A car drives past a person standing near it" ✗ | "Unclear from the evidence" ✗ | "Pedestrian crosses the crosswalk" ✗ (no hit ✓) | **0 of 5** | 22: "crossing" on frames of him lying in the road; 21: a stopped car "further down the road" | 3 of 5 | 18.7-33.0 s |
+| 1 · a question with outcomes (reports 24-28) | theft: "Person takes an item from a display and walks away" ✓ | collision: "Motorcycle involved in a collision and lies on the road" ✓ | nothing: "No collision or near miss observed" ✗ | collision: "Pedestrian falls after being hit by a car" ✓ | nothing: "Pedestrian crosses the crosswalk without any interaction with the car" ✗ (no hit ✓) | **3 of 5** | in all five (below) | 3 of 5 (26: uncited headline; 28: 2 of 23 uncited) | 11.9-28.4 s; CY5 66.6 s (1,847 tokens) |
+| 2 · 896 px, 4 per bin within ±3 s, N = 16 (reports 29-33) | unclear: "Unclear from the evidence" ✗ | unclear: "Unclear from the evidence" ✗ | nothing, headline "Unclear from the evidence" ✗ | collision: "A pedestrian was hit by a car at a crosswalk" ✓ | nothing: "No interaction between pedestrian and car" ✗ (no hit ✓) | **1 of 5** | not judged in full (the step fails on headlines); 30 has the white car "parked" while it pulls out, 33 a car "parked nearby" while it arrives | 4 of 5 (33: 1 camera cited, 1 of 3 uncited) | 20.5-36.4 s |
+| Confirmed event (D-75, amended 26 Dec; step 1's outcomes without "nothing", 448 px, N = 12; reports 39-43) | unclear: "Unclear from the evidence" ✗ | collision: "A car crashes into something on the road" ✓ (uncited) | collision: "Car hits pedestrian" ✓ | collision: "Car hits pedestrian at crosswalk" ✓ | near miss: "A pedestrian nearly gets hit by a car while crossing a crosswalk" ✓ (no hit ✓) | **4 of 5** | in 3 of 5 (below) | 4 of 5 (40: uncited headline) | 15.0-29.9 s; CY5 44.5 s (1,181 tokens) |
+| 3 · describe each bin by itself, then write (step 1's prompt, 448 px, N = 12; reports 34-38) | nothing: "Man interacts with jewelry display but does not take any items" ✗ | nothing: "No collision or near miss occurred" ✗ | nothing: "Nothing happened" ✗ | collision: "Pedestrian hit by a car and fell on the ground" ✓ | nothing: "Pedestrian crosses the crosswalk without any interaction with the car" ✗ (no hit ✓) | **1 of 5** | not judged in full (the step fails on headlines); 35's first call has the white car "stationary throughout" while it pulls out | 1 of 5 (each "nothing" headline uncited) | 31.2-37.5 s (two calls) |
+
+**Step 1, the contradictions:** report 24 says the person "places the item back on the display" at 0:39.4, where
+the frame shows him walking away, against its own headline; report 25's "the motorcycle is seen lying on
+the road" (0:04.8) is not visible in that frame; report 26 has the car and pedestrian
+"stationary" on camera 2's frames of the car driving up; report 27 has the pedestrian "still lying on the road" at
+0:47.6, where he is standing; report 28 has the car "stationary" at 0:27-0:32, where it arrives and brakes. Report
+28 repeated one sentence pair across 8 lines (23 sentences, 1,847 tokens, 63.8 s in the model).
+
+**Step 1 result: fails** (3 of 5, contradictions, `tc7` 3 of 5). It is the first time a report names a theft, a
+crash and a hit; the two misses are both "nothing", and CY5 did not invent a hit.
+
+**Step 2 (reports 29-33), on top of step 1:** the WTS prompts grew from about 2,900 to 10,500 tokens (16 frames at
+896 × 504); the UCF-Crime and CCD frames are smaller than 448 px already (never enlarged), so for #67 and #66 the
+step only added frames near the moment. **Result: fails, and is worse than step 1** (1 of 5): #67 and #66 fell back
+to "unclear", SN19's headline says "unclear" against its own outcome "nothing", CY5 wrote 3 sentences on one
+camera. One run each, so part of the drop can be the run-to-run variation; step 3 is built on step 1 alone (448 px,
+N = 12, 2 per bin), not on step 2.
+
+**Step 3 (reports 34-38), on step 1 alone:** the first call, which sees the frames with no hint of the event,
+describes the scene and misses what happens in it: #67 "the man walks past the jewelry display", #66 "the motorcycle
+continues to ride down the road without any significant change", SN19 "the person near the car is still present".
+The second call, given those descriptions and the question, then answers "nothing" on four of five. **Result: fails**
+(1 of 5; `tc7` 1 of 5, since a "nothing" headline cites no frame). Read with step 1: the right headlines of step 1
+(#67, #66) came at least partly from the question itself, which this 7B model follows when asked and does not
+reach by looking alone. SY1, the one event plain in the frames (a man lying in the road), is right in every step.
+In no step did CY5 claim a hit, and in no step did it see the near miss.
+
+**Confirmed event (reports 39-43, 24 Dec):** the prompt states the confirmed event as a fact (D-75, amended 26
+Dec); the WTS incidents carry an operator's own words ("a car hits a pedestrian", "a car nearly hits a
+pedestrian"). One run per case, model cold at the start (169 s to wake). **4 of 5 headlines right**, the best so
+far; CY5 is called a near miss and no hit. #67 still says "unclear": the alert only says "a crime", and the model
+did not see the theft. **Contradictions in 3 of 5:** 39 has the person "walking towards the back" and "stopping
+near a display case" on frames where he is out of view (0:15.6, 0:20.2); 42 has the pedestrian "lying on the
+ground near the car" at 0:56.6, where everyone stands; 43 has the car "still approaching" on every line while it is
+stopped with its driver at the door. Two more claims are not visible rather than contradicted: 40's "sudden impact,
+indicated by the car stopping abruptly" and 41's pedestrian "lying on the ground" (too small to tell at 448 px).
+`tc7` 4 of 5 (40's headline cites no frame). Sheets: `docs/evidence/reports/omni-1408/confirmed-report-{39..43}.jpg`.
+Not covered: a second run of the five; the right headlines on SN19, SY1 and CY5 repeat the operator's words, so
+they show the model follows a confirmed event, not that it finds one.

@@ -23,6 +23,7 @@ unfinished. If a day runs over, the rest moves to **Sun 27 Dec**, not later.
 |---|---|
 | **Wed 23** | OMNI-1400 · Decision first · OMNI-1401 · Clickable citations · OMNI-1402 · The report names the event · OMNI-1403 · Edit, finalise, PDF |
 | **Thu 24** | OMNI-1404 · WTS: a small multi-camera set · OMNI-1405 · Reports across cameras · OMNI-1406 · TC-7 (second half) and SM-6 · OMNI-1407 · Docs and push |
+| **Fri 25** | OMNI-1408 · Reports say what happened |
 
 ---
 
@@ -110,3 +111,41 @@ The WTS dataset was shared with Ahmad on 8 Sep (Google Drive folder `WTS_DATASET
 - [x] `docs/architecture/slice-14-reports-multi.md`: sites, manual incidents, the spatial term, PDF
 - [x] `docs/known-issues.md`: anything left open
 - [ ] **Push the branch.** Merge into `master` with Cyrine's next branch on Sat 2 Jan
+
+---
+
+## OMNI-1408 · Reports say what happened · Fri 25 Dec
+
+**Why:** OMNI-1402 and OMNI-1406 showed the reports get the cameras and the order right, but **never name the event**:
+no collision (SN19, SY1), no near miss (CY5), "Person exits the store" on the shoplifting (#67), and report 22 says
+"a pedestrian is crossing" on frames that show him lying in the road. Report 20 showed the model **does see the fall
+when told what to look for**. Goal: the headline and the timeline say what happened, without inventing it.
+
+**The test set, fixed before any change:** alert **#67** (shoplifting), alert **#66** (crash), WTS **SN19** (hit),
+**SY1** (hit, falls, gets up), **CY5** (near miss, **no hit**: the control that catches a model just repeating the
+hint). Same incident times as OMNI-1402 and OMNI-1406.
+
+**Pass:** at least **4 of 5** headlines name the event correctly (theft, crash, hit, hit, near miss without a hit),
+**no sentence contradicts its own frames**, `reporter.tc7` still passes, and CY5 does **not** say the car hit anyone.
+
+Try the steps **in this order**, run the whole test set after each, record each result in `docs/results.md`, and
+**stop at the first step that passes**:
+
+- [x] **Step 0 · Decision first:** amend D-75 with this plan and the pass rule above
+- [ ] **Step 1 · Ask the question, don't just describe:** the prompt gives the incident type as a **question to
+      check**, not a fact ("Is there a collision between a vehicle and a person? A theft? Answer from the frames:
+      yes, no, or unclear, citing the frames that show it"), and lists the possible outcomes (for traffic: hit, near
+      miss, nothing). The answer becomes the headline. For a manual incident the operator's description is the
+      question
+- [ ] **Step 2 · Sharper frames:** raise the frame size sent to the model from 448 px to **896 px** long side (the
+      server's `MAX_PIXELS` in `modal_app.py` with it; redeploy), and around the incident moment keep **more frames
+      close together** (for example 4 per 2 s bin within ±3 s of the incident, 2 per bin elsewhere)
+- [ ] **Step 3 · Look first, then write:** two model calls: first describe **each bin by itself** (short, cited),
+      then write the report **from those descriptions and the frames** (the separate deviation D-74 already allows
+      for)
+- [ ] **Step 4 · A stronger model**, only if steps 1-3 fail: the newest Qwen-VL that fits one Modal GPU (checked and
+      pinned at that date), its GPU and cost per hour recorded; the same test set
+- [ ] Re-check: single-camera reports 7 and 8 and the PDF still work
+- [ ] `docs/results.md`: one table, the 5 cases × each step tried (headline, right or wrong, contradictions, `tc7`,
+      time). Tracker: SM-6 and the OMNI-1402 row updated. **Push**
+

@@ -107,12 +107,23 @@ def test_at_most_two_frames_per_bin_spread_the_top_n_over_the_window():
     far = [_hit(20 + i, 16.0 - 2 * (i + 1), 0.5, camera_id=None, video_id=12) for i in range(4)]  # bins 7, 6, 5, 4
     lists = {FRAME_QUERY: near + far}
 
-    as_written = rerank(lists, incident, per_bin=None, top_n=6)
-    limited = rerank(lists, incident, top_n=6)
+    as_written = rerank(lists, incident, per_bin=None, per_bin_near=None, top_n=6)
+    limited = rerank(lists, incident, top_n=6, per_bin_near=None)
 
     assert {time_bin(s.hit.timestamp_s) for s in as_written} == {8}
     assert [s.hit.segment_id for s in limited] == [0, 1, 20, 21, 22, 23]
     assert max(sum(time_bin(s.hit.timestamp_s) == b for s in limited) for b in range(4, 9)) == 2
+
+
+def test_a_bin_near_the_moment_keeps_four():
+    """OMNI-1408 step 2: a bin reaching within 3 s of the alert keeps up to four; one further out keeps two."""
+    incident = _incident(video_id=12, timestamp_s=16.0)
+    near = [_hit(i, 16.0 + i / 100, 0.9, camera_id=None, video_id=12) for i in range(8)]  # bin 8, at the moment
+    far = [_hit(20 + i, 6.0 + i / 100, 0.9, camera_id=None, video_id=12) for i in range(8)]  # bin 3, 10 s before
+    kept = rerank({FRAME_QUERY: near + far}, incident, top_n=16, per_bin_near=4)  # step 2's values (off since)
+
+    assert sum(time_bin(s.hit.timestamp_s) == 8 for s in kept) == 4
+    assert sum(time_bin(s.hit.timestamp_s) == 3 for s in kept) == 2
 
 
 def test_citation_ids_name_the_footage_and_the_moment():

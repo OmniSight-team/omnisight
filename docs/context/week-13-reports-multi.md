@@ -469,3 +469,41 @@ cameras is made, and what is still open.
 
 The slice's docs are up to date; the branch is ready to push and to merge into `master` with Cyrine's next branch
 on Sat 2 Jan.
+
+## OMNI-1408 · Reports say what happened
+
+### Why this ticket exists
+
+Reports got the cameras and the order right but never named the event (K-54). The ticket set a fixed test set of
+five cases and steps to try in order (D-75, amended 25 Dec).
+
+### What was done
+
+- **Step 1** (the incident as a question, with the domain's outcomes listed): 3 of 5. Kept
+- **Step 2** (896 px frames, 4 per bin near the moment, N = 16; Modal redeployed with `MAX_PIXELS = 896 * 896`):
+  1 of 5. Switched off
+- **Step 3** (each bin described by itself first, then the dossier): 1 of 5. Switched off (`TWO_CALLS = False`)
+- **Step 4** (a stronger model): Qwen4-35B-A3B runs only on vLLM's unreleased main branch, so Qwen3.8-27B-FP8 on an
+  L40S was chosen and the Modal app edited for it. Ahmad stopped it before the deploy and asked what was wrong with
+  the current way; the edits were undone, `modal_app.py` restored to the committed file and redeployed (448 px)
+- **The change kept instead** (Ahmad's decision): a report starts only from a confirmed alert or an operator's own
+  report, so the prompt states the event as a fact and drops "nothing" from the outcomes (`EVENT_CONFIRMED = True`,
+  D-75 amended 26 Dec). The WTS cases now carry an operator's words ("a car hits a pedestrian", "a car nearly hits
+  a pedestrian")
+- `scripts/report_frame_sheet.py`: a sheet of a report's cited frames, to judge sentences against frames
+
+### Verification performed
+
+- Reporter tests: 56 pass (one new test keeps step 1's question; the confirmed prompt is tested on an alert and a site)
+- The five cases run on the stack for every step (reports 24-43), each sentence judged against its frame sheet in
+  `docs/evidence/reports/omni-1408/`; `tc7` saved per step
+
+### Not verified
+
+- No second run of the confirmed prompt; the model's text changes between runs
+- Single-camera reports 7 and 8 and the PDF not re-checked after the prompt change (39 and 40 are the same alerts)
+
+### Result
+
+Confirmed event: 4 of 5 headlines right and CY5 a near miss with no hit, but sentences contradicting their frames
+in 3 of 5 and #67 still "unclear". Numbers in `results.md` (OMNI-1408).

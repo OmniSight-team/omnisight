@@ -1,0 +1,185 @@
+[
+  {
+    "report": 29,
+    "alert": 67,
+    "event": "Event coming: crime",
+    "footage": "Shoplifting027_x264.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 27.3,
+    "seconds_reporter": 27.11,
+    "seconds_model": 24.92,
+    "usage": {
+      "total_tokens": 3233,
+      "prompt_tokens": 2576,
+      "completion_tokens": 657,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 16,
+    "bins": 8,
+    "site": null,
+    "site_cameras": null,
+    "cameras_cited": [
+      "video:3247"
+    ],
+    "timeline_entries": 8,
+    "sentences": 10,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "Unclear from the evidence",
+    "narrative": "A person walks through a store, stops near a display case, and then exits. [V3247@0:13.6, V3247@0:14.4, V3247@0:15.5, V3247@0:15.6, V3247@0:20.2, V3247@0:20.3, V3247@0:33.6, V3247@0:35.9, V3247@0:36.0, V3247@0:39.4, V3247@0:39.8, V3247@0:40.5, V3247@0:40.9]\nA person walks through a store. [V3247@0:13.6]\nThe person continues walking. [V3247@0:14.4]\nThe person stops near a display case. [V3247@0:15.5]\nThe person looks around the display case. [V3247@0:20.2, V3247@0:20.3]\nThe person continues to look at the display case. [V3247@0:33.6, V3247@0:35.9, V3247@0:36.0]\nThe person moves closer to the display case. [V3247@0:36.0-2]\nThe person appears to be examining something closely. [V3247@0:39.4, V3247@0:39.8]\nThe person steps back from the display case. [V3247@0:40.5, V3247@0:40.9]"
+  },
+  {
+    "report": 30,
+    "alert": 66,
+    "event": "Event coming: crash",
+    "footage": "000284.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 25.0,
+    "seconds_reporter": 23.33,
+    "seconds_model": 21.16,
+    "usage": {
+      "total_tokens": 4927,
+      "prompt_tokens": 4389,
+      "completion_tokens": 538,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 3,
+    "site": null,
+    "site_cameras": null,
+    "cameras_cited": [
+      "video:3246"
+    ],
+    "timeline_entries": 3,
+    "sentences": 5,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "Unclear from the evidence",
+    "narrative": "A red car is driving towards the camera, and a white car is parked on the right side. [V3246@0:01.0, V3246@0:01.4, V3246@0:01.5, V3246@0:01.6, V3246@0:02.0, V3246@0:02.4, V3246@0:03.0, V3246@0:03.2, V3246@0:04.6, V3246@0:04.7, V3246@0:04.8, V3246@0:04.9]\nA red car is approaching from a distance, and a white car is parked on the right side of the road. [V3246@0:01.0, V3246@0:01.4, V3246@0:01.5, V3246@0:01.6]\nThe red car continues to approach, and the white car remains stationary. [V3246@0:02.0, V3246@0:02.4, V3246@0:03.0, V3246@0:03.2, V3246@0:03.2]\nThe red car is now closer to the camera, and the white car is still parked on the right side. [V3246@0:04.6, V3246@0:04.7, V3246@0:04.8, V3246@0:04.9]"
+  },
+  {
+    "report": 31,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20231006_27_SN19_T1_192.168.0.12_2.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 35.2,
+    "seconds_reporter": 33.23,
+    "seconds_model": 30.39,
+    "usage": {
+      "total_tokens": 11132,
+      "prompt_tokens": 10475,
+      "completion_tokens": 657,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 16,
+    "bins": 8,
+    "site": "WTS 20231006_27_SN19_T1",
+    "site_cameras": 4,
+    "cameras_cited": [
+      "video:3256",
+      "video:3257"
+    ],
+    "timeline_entries": 8,
+    "sentences": 10,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "Unclear from the evidence",
+    "narrative": "A car and a pedestrian are present at the scene. [V3256@0:46.0, V3256@0:47.0, V3256@0:48.0, V3256@0:49.0, V3256@0:50.0, V3256@0:51.0, V3256@0:53.0, V3256@0:54.0]\nA car and a pedestrian are visible on the road. [V3257@0:39.0]\nThe pedestrian moves slightly. [V3257@0:42.0]\nThe pedestrian continues moving. [V3257@0:44.0]\nThe pedestrian is closer to the car. [V3257@0:45.0]\nThe pedestrian is near the car. [V3256@0:46.0, V3256@0:47.0, V3256@0:48.0, V3256@0:49.0, V3256@0:50.0, V3256@0:51.0, V3256@0:53.0, V3256@0:54.0]\nThe pedestrian is still near the car. [V3256@0:50.0, V3256@0:51.0, V3256@0:53.0, V3256@0:54.0]\nThe pedestrian is still near the car. [V3256@0:53.0, V3256@0:54.0]\nThe pedestrian is still near the car. [V3256@0:54.0]"
+  },
+  {
+    "report": 32,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20230707_25_SY1_T1_Camera3_2.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 37.6,
+    "seconds_reporter": 36.41,
+    "seconds_model": 33.32,
+    "usage": {
+      "total_tokens": 11169,
+      "prompt_tokens": 10452,
+      "completion_tokens": 717,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 16,
+    "bins": 10,
+    "site": "WTS 20230707_25_SY1_T1",
+    "site_cameras": 3,
+    "cameras_cited": [
+      "video:3248",
+      "video:3249",
+      "video:3250"
+    ],
+    "timeline_entries": 10,
+    "sentences": 12,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "A pedestrian was hit by a car at a crosswalk. [V3249@0:36.6, V3249@0:37.6]",
+    "narrative": "A car and a pedestrian were involved in an incident at a crosswalk. [V3249@0:36.6, V3249@0:37.6]\nA car is stopped at a crosswalk. [V3248@0:10.0]\nThe pedestrian is crossing the street. [V3248@0:28.0]\nThe pedestrian is still crossing the street. [V3250@0:31.5]\nThe pedestrian has reached the other side of the street. [V3248@0:33.4, V3248@0:33.6]\nThe pedestrian is lying on the ground next to the car. [V3248@0:35.2, V3248@0:35.2-2, V3248@0:35.3]\nThe pedestrian is lying on the ground next to the car. [V3249@0:36.6, V3249@0:37.6]\nThe pedestrian is lying on the ground next to the car. [V3249@0:38.6]\nThe pedestrian is lying on the ground next to the car. [V3249@0:46.6, V3249@0:47.6]\nThe pedestrian is lying on the ground next to the car. [V3249@0:49.6]\nThe pedestrian is lying on the ground next to the car. [V3249@0:51.6]"
+  },
+  {
+    "report": 33,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20230929_31_CY5_T1_192.168.0.13_4.mp4",
+    "pass": false,
+    "problems": [
+      "1 of 3 sentences not cited",
+      "cites 1 camera(s) of site 'WTS 20230929_31_CY5_T1', fewer than 2"
+    ],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 21.9,
+    "seconds_reporter": 20.49,
+    "seconds_model": 17.41,
+    "usage": {
+      "total_tokens": 10823,
+      "prompt_tokens": 10525,
+      "completion_tokens": 298,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 16,
+    "bins": 10,
+    "site": "WTS 20230929_31_CY5_T1",
+    "site_cameras": 4,
+    "cameras_cited": [
+      "video:3251"
+    ],
+    "timeline_entries": 1,
+    "sentences": 3,
+    "flagged": [
+      "No interaction between pedestrian and car"
+    ],
+    "bins_undescribed": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "headline": "No interaction between pedestrian and car",
+    "narrative": "A pedestrian and a car are present at a crosswalk, but there is no immediate interaction between them. [V3251@0:26.0, V3251@0:27.0, V3251@0:31.0, V3251@0:37.0, V3251@0:42.0, V3251@0:45.0, V3251@0:50.0]\nA pedestrian is crossing the street while a car is parked nearby. [V3251@0:26.0, V3251@0:27.0, V3251@0:31.0, V3251@0:37.0, V3251@0:42.0, V3251@0:45.0, V3251@0:50.0]"
+  }
+]

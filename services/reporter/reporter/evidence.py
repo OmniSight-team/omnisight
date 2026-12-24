@@ -49,11 +49,16 @@ R_S = 30.0
 K1 = 50
 K2 = 50
 WEIGHTS = (0.5, 0.3, 0.2)  # similarity, closeness in time, camera
+# D-74: 12. OMNI-1408 step 2 tried 16 with more frames near the moment and did worse; back to 12 (D-75, 25 Dec).
 TOP_N = 12
 BIN_S = 2.0
 # Deviation (D-74, amended 18 Dec, Ahmad): at most this many of the top N per 2 s bin. Algorithm 6 takes the top N
 # as they come; on held-out video they bunched into one bin (alert 67: 12 frames within 1.3 s, K-49).
 PER_BIN = 2
+# OMNI-1408 step 2: a bin that reaches within NEAR_S of the incident keeps up to PER_BIN_NEAR, so the moment itself is
+# seen in more frames close together. Tried with 4 and did worse; off (None) since (D-75, amended 25 Dec).
+NEAR_S = 3.0
+PER_BIN_NEAR: int | None = None
 # Deviation (D-75, amended 24 Dec, Ahmad): on a site, at most this many of the top N from one camera. Every WTS view
 # keeps about a frame a second, so the incident's own camera (spatial 1) filled both places of every bin and the
 # other cameras never got in (report 17: 12 of 12 from one camera).
@@ -416,13 +421,14 @@ def scaled(hits: list[Hit]) -> list[float]:
 
 def rerank(lists: dict[str, list[Hit]], incident: Incident, *, r_s: float = R_S,
            weights: tuple[float, float, float] = WEIGHTS, top_n: int = TOP_N, per_bin: int | None = PER_BIN,
-           bin_s: float = BIN_S, per_camera: int | None = PER_CAMERA) -> list[Scored]:
+           bin_s: float = BIN_S, per_camera: int | None = PER_CAMERA, per_bin_near: int | None = PER_BIN_NEAR,
+           near_s: float = NEAR_S) -> list[Scored]:
     """Lines 5-7: each item's score; an item (a segment) found by several searches keeps its best; the best
     `top_n`, best first (ties: closer in time, then the earlier frame). D-74's deviation: going down that order,
     an item whose 2 s bin already has `per_bin` items is passed over, so the N spread over the window. D-75's: on
     a site, an item whose camera already has `per_camera` items is passed over too, so the N spread over the
     cameras; off a site there is one camera and no such limit. `per_bin` and `per_camera` None is Algorithm 6 as
-    written."""
+    written. OMNI-1408: a bin reaching within `near_s` of the incident takes `per_bin_near` instead of `per_bin`."""
     w_sim, w_time, w_cam = weights
     best: dict[int, Scored] = {}
     for hits in lists.values():
@@ -440,9 +446,14 @@ def rerank(lists: dict[str, list[Hit]], incident: Incident, *, r_s: float = R_S,
     kept: list[Scored] = []
     in_bin: dict[int, int] = {}
     on_camera: dict[str, int] = {}
+
+    def limit(b: int) -> int | None:
+        near = per_bin_near is not None and b * bin_s < incident.t_site + near_s and (b + 1) * bin_s > incident.t_site - near_s
+        return per_bin_near if near else per_bin
+
     for item in ordered:
         b = time_bin(incident.site_time(item.hit.timestamp_s, item.hit.footage), bin_s)
-        if per_bin is not None and in_bin.get(b, 0) >= per_bin:
+        if per_bin is not None and in_bin.get(b, 0) >= limit(b):
             continue
         if cap is not None and on_camera.get(item.hit.footage, 0) >= cap:
             continue
@@ -568,7 +579,7 @@ class EvidenceStage:
             site["manual"] = {"description": incident.description, "anchor_segment_id": incident.segment_id}
         return Gathered(evidence=evidence, info={
             "q_text": q_text, "R_s": R_S, "K1": K1, "K2": K2, "weights": list(WEIGHTS), "N": TOP_N, "bin_s": BIN_S,
-            "per_bin": PER_BIN, "per_camera": PER_CAMERA if incident.site is not None else None,
+            "per_bin": PER_BIN, "per_bin_near": PER_BIN_NEAR, "near_s": NEAR_S, "per_camera": PER_CAMERA if incident.site is not None else None,
             "footage": incident.footage, "alert_timestamp_s": incident.timestamp_s,
             "found": {name: len(hits) for name, hits in lists.items()},
             "alert_clip_vector": alert_vector is not None,

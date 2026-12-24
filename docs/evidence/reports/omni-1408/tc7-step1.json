@@ -1,0 +1,180 @@
+[
+  {
+    "report": 24,
+    "alert": 67,
+    "event": "Event coming: crime",
+    "footage": "Shoplifting027_x264.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 29.2,
+    "seconds_reporter": 28.41,
+    "seconds_model": 19.75,
+    "usage": {
+      "total_tokens": 2565,
+      "prompt_tokens": 2071,
+      "completion_tokens": 494,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 7,
+    "site": null,
+    "site_cameras": null,
+    "cameras_cited": [
+      "video:3247"
+    ],
+    "timeline_entries": 7,
+    "sentences": 9,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "Person takes an item from a display and walks away. [V3247@0:33.6, V3247@0:35.9]",
+    "narrative": "A person walks through a store, interacting with items on display. [V3247@0:13.6, V3247@0:15.6, V3247@0:20.2, V3247@0:33.6, V3247@0:35.9, V3247@0:39.4, V3247@0:40.9]\nA person walks past a jewelry display. [V3247@0:13.6]\nThe person continues walking, passing by more displays. [V3247@0:15.6]\nThe person stops near a display, looking at items. [V3247@0:20.2]\nThe person picks up an item from the display. [V3247@0:33.6]\nThe person examines the item closely. [V3247@0:35.9]\nThe person places the item back on the display. [V3247@0:39.4]\nThe person continues walking away from the display. [V3247@0:40.9]"
+  },
+  {
+    "report": 25,
+    "alert": 66,
+    "event": "Event coming: crash",
+    "footage": "000284.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 13.7,
+    "seconds_reporter": 11.9,
+    "seconds_model": 10.17,
+    "usage": {
+      "total_tokens": 1798,
+      "prompt_tokens": 1539,
+      "completion_tokens": 259,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 6,
+    "bins": 3,
+    "site": null,
+    "site_cameras": null,
+    "cameras_cited": [
+      "video:3246"
+    ],
+    "timeline_entries": 3,
+    "sentences": 5,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "Motorcycle involved in a collision and lies on the road. [V3246@0:04.8]",
+    "narrative": "A car is driving down a street, and a motorcycle appears to be involved in a collision. [V3246@0:01.0, V3246@0:02.0, V3246@0:04.8]\nA car is driving down a street. [V3246@0:01.0]\nA motorcycle appears to be involved in a collision. [V3246@0:02.0]\nThe motorcycle is seen lying on the road after the collision. [V3246@0:04.8]"
+  },
+  {
+    "report": 26,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20231006_27_SN19_T1_192.168.0.12_2.mp4",
+    "pass": false,
+    "problems": [
+      "1 of 9 sentences not cited"
+    ],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 19.7,
+    "seconds_reporter": 18.56,
+    "seconds_model": 15.87,
+    "usage": {
+      "total_tokens": 3254,
+      "prompt_tokens": 2871,
+      "completion_tokens": 383,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 7,
+    "site": "WTS 20231006_27_SN19_T1",
+    "site_cameras": 4,
+    "cameras_cited": [
+      "video:3256",
+      "video:3257"
+    ],
+    "timeline_entries": 7,
+    "sentences": 9,
+    "flagged": [
+      "No collision or near miss observed."
+    ],
+    "bins_undescribed": [],
+    "headline": "No collision or near miss observed.",
+    "narrative": "A car and a pedestrian are present at the scene. [V3256@0:46.0, V3256@0:47.0]\nA car and a pedestrian are visible on the road. [V3257@0:33.0]\nThe car and pedestrian remain stationary. [V3257@0:39.0]\nThe car and pedestrian continue to be stationary. [V3257@0:42.0]\nThe car and pedestrian remain still. [V3257@0:43.0]\nThe car and pedestrian are still present. [V3256@0:46.0]\nThe car and pedestrian are still visible. [V3256@0:47.0]\nThe car and pedestrian remain stationary. [V3256@0:50.0]"
+  },
+  {
+    "report": 27,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20230707_25_SY1_T1_Camera3_2.mp4",
+    "pass": true,
+    "problems": [],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 24.4,
+    "seconds_reporter": 24.4,
+    "seconds_model": 20.61,
+    "usage": {
+      "total_tokens": 3377,
+      "prompt_tokens": 2843,
+      "completion_tokens": 534,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 9,
+    "site": "WTS 20230707_25_SY1_T1",
+    "site_cameras": 3,
+    "cameras_cited": [
+      "video:3248",
+      "video:3249",
+      "video:3250"
+    ],
+    "timeline_entries": 9,
+    "sentences": 11,
+    "flagged": [],
+    "bins_undescribed": [],
+    "headline": "Pedestrian falls after being hit by a car [V3249@0:36.6]",
+    "narrative": "A pedestrian and a car were involved in an incident at a crosswalk. [V3248@0:10.0, V3249@0:36.6]\nA pedestrian and a car are at a crosswalk. [V3248@0:10.0]\nThe pedestrian is walking across the crosswalk. [V3250@0:31.5]\nThe pedestrian continues crossing the crosswalk. [V3248@0:33.4, V3248@0:33.6]\nThe pedestrian is still crossing the crosswalk. [V3248@0:35.2, V3248@0:35.3]\nThe pedestrian has fallen onto the road. [V3249@0:36.6, V3249@0:37.6]\nThe pedestrian remains on the road. [V3249@0:38.6]\nThe pedestrian is still lying on the road. [V3249@0:47.6]\nThe pedestrian gets up and walks away. [V3249@0:49.6]\nThe pedestrian continues walking away from the crosswalk. [V3249@0:51.6]"
+  },
+  {
+    "report": 28,
+    "alert": null,
+    "event": "Manual incident",
+    "footage": "20230929_31_CY5_T1_192.168.0.13_4.mp4",
+    "pass": false,
+    "problems": [
+      "2 of 23 sentences not cited"
+    ],
+    "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+    "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+    "gpu": "L4, A10G or L40S (Modal)",
+    "seconds_request_to_done": 67.8,
+    "seconds_reporter": 66.58,
+    "seconds_model": 63.77,
+    "usage": {
+      "total_tokens": 4742,
+      "prompt_tokens": 2895,
+      "completion_tokens": 1847,
+      "prompt_tokens_details": null
+    },
+    "evidence_frames": 12,
+    "bins": 8,
+    "site": "WTS 20230929_31_CY5_T1",
+    "site_cameras": 4,
+    "cameras_cited": [
+      "video:3251",
+      "video:3254"
+    ],
+    "timeline_entries": 8,
+    "sentences": 23,
+    "flagged": [
+      "Pedestrian crosses the crosswalk without any interaction with the car.",
+      "A pedestrian and a car are at a crosswalk."
+    ],
+    "bins_undescribed": [],
+    "headline": "Pedestrian crosses the crosswalk without any interaction with the car.",
+    "narrative": "A pedestrian and a car are present at a crosswalk, with the pedestrian crossing and the car moving. [V3251@0:27.0, V3254@0:30.0, V3254@0:31.0, V3254@0:32.0, V3251@0:37.0, V3254@0:40.0, V3254@0:41.0, V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0, V3254@0:47.0]\nA pedestrian and a car are at a crosswalk. The pedestrian is walking across the crosswalk, while the car is stationary. [V3251@0:27.0] The pedestrian continues to walk across the crosswalk. [V3254@0:30.0, V3254@0:31.0, V3254@0:32.0] The pedestrian has almost reached the other side of the crosswalk. [V3251@0:37.0] The pedestrian is still crossing the crosswalk. [V3254@0:40.0, V3254@0:41.0] The pedestrian is closer to the other side of the crosswalk. [V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0] The pedestrian has crossed the crosswalk. [V3254@0:47.0]\nThe pedestrian is crossing the crosswalk. [V3254@0:30.0, V3254@0:31.0, V3254@0:32.0, V3254@0:40.0, V3254@0:41.0, V3254@0:47.0] The car remains stationary. [V3251@0:27.0, V3251@0:37.0, V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0]\nThe pedestrian is crossing the crosswalk. [V3254@0:32.0, V3254@0:40.0, V3254@0:41.0, V3254@0:47.0] The car remains stationary. [V3251@0:37.0, V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0]\nThe pedestrian is crossing the crosswalk. [V3251@0:37.0, V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0, V3254@0:47.0] The car remains stationary. [V3251@0:27.0, V3251@0:37.0, V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0]\nThe pedestrian is crossing the crosswalk. [V3254@0:40.0, V3254@0:41.0, V3254@0:47.0] The car remains stationary. [V3251@0:37.0, V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0]\nThe pedestrian is crossing the crosswalk. [V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0, V3254@0:47.0] The car remains stationary. [V3251@0:27.0, V3251@0:37.0, V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0]\nThe pedestrian is crossing the crosswalk. [V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0, V3254@0:47.0] The car remains stationary. [V3251@0:27.0, V3251@0:37.0, V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0]\nThe pedestrian is crossing the crosswalk. [V3254@0:47.0] The car remains stationary. [V3251@0:27.0, V3251@0:37.0, V3251@0:42.0, V3251@0:43.0, V3251@0:44.0, V3251@0:45.0]"
+  }
+]

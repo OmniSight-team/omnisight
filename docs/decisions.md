@@ -2421,3 +2421,40 @@ stays unless it is named here.
     its cameras (TC-7: "each spanning ≥ 2 overlapping cameras")
   - **SM-6 is read by hand** against WTS's captions and the cited frames, on Phase A's checklist (right cameras, right
     order, claims grounded in the evidence); no second model checks content (D-74)
+- **Amended 25 Dec (OMNI-1408), making the reports say what happened; the plan, written before any change:**
+  - **Why:** the reports get the cameras and the order right but never name the event (OMNI-1402, OMNI-1406,
+    K-54), while report 20, told "a car hits a pedestrian", saw the fall
+  - **The test set, fixed now:** alert #67 (UCF-Crime shoplifting), alert #66 (CCD crash), and the three WTS
+    incidents of OMNI-1406 with the same rule (camera 1, the middle of the caption's last phase, the description
+    "a car and a pedestrian"): SN19 (hit), SY1 (hit, falls, gets up), CY5 (near miss, **no hit**: the control
+    against a model that repeats the question). **Before:** reports 13, 14, 21, 22, 23
+  - **Pass:** at least 4 of 5 headlines name the event rightly (theft, crash, hit, hit, near miss without a hit),
+    no sentence contradicts its own frames, `reporter.tc7` passes, and CY5 does not say the car hit anyone
+  - **The steps, in order, stopping at the first that passes:** (1) the incident as a question to check, with the
+    possible outcomes listed; (2) sharper frames (896 px) and more of them near the moment; (3) two calls,
+    describe each bin by itself first (the deviation D-74 allows); (4) a stronger model. The whole test set after
+    each step, each result in `results.md`
+  - **Choices made with the plan (Claude's recommendations, 24 Dec):** the manual incidents keep the neutral
+    description, so the question does not carry the answer; the outcome list does the work. A step that passes
+    is run a second time on all five before it counts, since the model's text changes between runs. "Contradicts
+    its own frames" is judged by hand on a sheet of each report's cited frames, one judge (Claude). In step 2 the
+    server's image limit (16 a call) and context (16,384 tokens) are raised with the frame size, and more than 12
+    frames changes Algorithm 6's N, to be recorded if step 2 is reached
+- **Amended 26 Dec (OMNI-1408), the event is a fact, not a question (Ahmad's decision):**
+  - **What was tried:** steps 1-3 as planned (`results.md`, OMNI-1408): 3, 1 and 1 of 5. Steps 2 and 3 are
+    switched off in the code (`LONG_SIDE = 448`, `TOP_N = 12`, `PER_BIN_NEAR = None`, `TWO_CALLS = False`); N
+    stays 12 and the Modal server is back to its committed settings (448 px)
+  - **Step 4 not run:** the newest Qwen vision model, Qwen4-35B-A3B (3 Dec), runs only on vLLM's unreleased main
+    branch; the newest one a released vLLM (0.35.0) serves is Qwen3.8-27B-FP8, which needs an L40S. Ahmad stopped
+    it before the deploy, so nothing was spent, and chose the change below instead
+  - **The change:** a report is only ever made on an alert an operator confirmed (the API refuses any other) or on
+    an incident an operator reported, so the event is known to be real when the model writes. The prompt now says
+    so ("This is confirmed: treat it as a fact. Your job is to show it in the frames.") and lists the domain's
+    outcomes **without "nothing"**; "unclear" stays. On an alert the hint adds ", and an operator confirmed it".
+    `EVENT_CONFIRMED = True` in `narrative.py`; step 1's question is kept, off. This reverses the 18 Dec choice
+    (above) of giving the alert type only as a hint
+  - **The test set changed with it:** the WTS incidents carry what an operator would write, "a car hits a
+    pedestrian" (SN19, SY1) and "a car nearly hits a pedestrian" (CY5); CY5 is now the control against a model
+    that turns a near miss into a hit
+  - **Risk:** the model can now write the event where its frames do not show it; the citations and the operator's
+    review before finalising are what catch that
